@@ -15,7 +15,8 @@ internal class AndroidNetworkStatus(
     context: Context,
 ) : NetworkStatus {
     private val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
-    private val online = MutableStateFlow(connectivityManager.hasInternet(connectivityManager.activeNetwork))
+    private var defaultNetwork: Network? = connectivityManager.activeNetwork
+    private val online = MutableStateFlow(connectivityManager.hasInternet(defaultNetwork))
     override val isOnline: StateFlow<Boolean> = online.asStateFlow()
 
     init {
@@ -25,11 +26,13 @@ internal class AndroidNetworkStatus(
                     network: Network,
                     capabilities: NetworkCapabilities,
                 ) {
+                    defaultNetwork = network
                     online.value = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 }
 
+                // A lost network that is no longer the default must not override the current one.
                 override fun onLost(network: Network) {
-                    online.value = false
+                    if (network == defaultNetwork) online.value = false
                 }
             },
         )
