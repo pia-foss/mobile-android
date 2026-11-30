@@ -10,7 +10,6 @@ import com.kape.networkmanagement.data.NetworkItem
 import com.kape.vpnlauncher.VpnLauncher
 import org.koin.core.annotation.Factory
 
-/** Defaults are found by their flag, not their name, which is translated and so changes with the language. */
 internal fun ruleFor(
     rules: List<NetworkItem>,
     ssid: String,
