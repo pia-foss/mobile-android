@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Private Internet Access (PIA) Android VPN client, a Clean Architecture rewrite of `mobile-android`. Kotlin with Jetpack Compose (and Compose for TV), targeting Android 7+ (min SDK 24, compile/target SDK 37, JVM 21).
+Private Internet Access (PIA) Android VPN client. Kotlin with Jetpack Compose (and Compose for TV), targeting Android 7+ (min SDK 24, compile/target SDK 37, JVM 21).
 
 ## Common Commands
 
