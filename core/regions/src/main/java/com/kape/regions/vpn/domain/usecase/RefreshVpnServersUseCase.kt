@@ -7,6 +7,7 @@ import org.koin.core.annotation.Factory
 class RefreshVpnServersUseCase(
     private val repository: VpnRegionRepository,
 ) {
+    // While connected, latencies are cleared instead, as pings would go through the VPN.
     suspend operator fun invoke(
         locale: String,
         isConnected: Boolean,

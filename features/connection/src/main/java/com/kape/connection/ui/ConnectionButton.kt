@@ -125,7 +125,7 @@ private fun ButtonBackground(
         onDraw = {
             drawCircle(color = loadingColor.copy(alpha = 0.1f))
             drawArc(
-                startAngle = 270f,
+                startAngle = 270f, // 270 is center top
                 sweepAngle = progress,
                 useCenter = false,
                 color = loadingColor,
