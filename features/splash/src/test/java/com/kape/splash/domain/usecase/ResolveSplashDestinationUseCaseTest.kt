@@ -40,6 +40,8 @@ internal class ResolveSplashDestinationUseCaseTest {
                 Arguments.of(true, true, false, false, Connection),
                 Arguments.of(false, false, false, true, Consent(isFirstScreen = true)),
                 Arguments.of(false, true, false, true, TvConsent(isFirstScreen = true)),
+                Arguments.of(false, false, false, false, Consent(isFirstScreen = true)),
+                Arguments.of(false, true, false, false, TvConsent(isFirstScreen = true)),
                 Arguments.of(false, false, true, true, WelcomeBack),
                 Arguments.of(false, true, true, true, TvWelcomeBack),
                 Arguments.of(false, false, true, false, Subscribe),

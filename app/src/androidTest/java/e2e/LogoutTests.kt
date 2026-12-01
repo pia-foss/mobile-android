@@ -14,6 +14,7 @@ class LogoutTests {
             openSideMenu()
             onElement { viewIdResourceName == SideMenu.LOGOUT_BUTTON }.click()
             onElement { viewIdResourceName == SideMenu.LOGOUT_DIALOG_CONFIRM_BUTTON }.click()
+            onElement(timeoutMs = LONG_TIMEOUT) { viewIdResourceName == Consent.NO_THANKS_BUTTON }.click()
             assertNotNull(
                 device.wait(Until.hasObject(By.res(SignUp.LOGIN_BUTTON)), TIMEOUT),
             )
@@ -37,6 +38,7 @@ class LogoutTests {
             onElement { viewIdResourceName == SideMenu.LOGOUT_BUTTON }.click()
             device.waitForIdle()
             onElement { viewIdResourceName == SideMenu.LOGOUT_DIALOG_CONFIRM_BUTTON }.click()
+            onElement(timeoutMs = LONG_TIMEOUT) { viewIdResourceName == Consent.NO_THANKS_BUTTON }.click()
 
             assertNotNull(
                 device.wait(Until.hasObject(By.res(SignUp.LOGIN_BUTTON)), TIMEOUT),
