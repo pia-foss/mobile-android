@@ -33,6 +33,7 @@ import com.kape.data.TvSideMenu
 import com.kape.data.VpnPermission
 import com.kape.data.VpnRegionSelection
 import com.kape.data.vpnserver.VpnServer
+import com.kape.localprefs.api.ConnectionStore
 import com.kape.localprefs.data.customization.ScreenElement
 import com.kape.rating.data.RatingDialogType
 import com.kape.rating.utils.RatingTool
@@ -62,6 +63,7 @@ class ConnectionViewModel(
     private val dedicatedIpHome: DedicatedIpHome,
     private val appUpdateStatus: AppUpdateStatus,
     private val paymentIssueChecker: PaymentIssueChecker,
+    private val connectionPrefs: ConnectionStore,
     observeDisplayedServer: ObserveDisplayedServerUseCase,
     observeScreenElements: ObserveScreenElementsUseCase,
     connectOnLaunch: ConnectOnLaunchUseCase,
@@ -95,8 +97,11 @@ class ConnectionViewModel(
         connectionInfo.requestClientIp()
         viewModelScope.launch { dedicatedIpHome.renewDedicatedIps() }
         viewModelScope.launch { ratingTool.showRating.collect { _ratingPrompt.value = it } }
-        viewModelScope.launch { connectOnLaunch(::onProtocolNotAvailable) }
-        viewModelScope.launch { observeShortcutRequests().collect(::onShortcutRequest) }
+        // Shortcuts wait for connect-on-launch, so a Connect shortcut sees that connection and doesn't start a second one.
+        viewModelScope.launch {
+            connectOnLaunch(::onProtocolNotAvailable)
+            observeShortcutRequests().collect(::onShortcutRequest)
+        }
     }
 
     fun onConnectionButtonClicked() {
@@ -111,9 +116,13 @@ class ConnectionViewModel(
         connect(displayedServer.value?.server, onProtocolNotAvailable = ::onProtocolNotAvailable)
     }
 
-    private fun onShortcutRequest(request: ShortcutRequest) {
+    // The displayed server is still null on a cold start, so read the selected one directly.
+    private suspend fun onShortcutRequest(request: ShortcutRequest) {
         when (request) {
-            ShortcutRequest.Connect -> if (!connectionInfo.isConnected()) connectToDisplayedServer()
+            ShortcutRequest.Connect ->
+                if (!connectionInfo.isInConnectState()) {
+                    connect(connectionPrefs.getSelectedVpnServerNow(), onProtocolNotAvailable = ::onProtocolNotAvailable)
+                }
             ShortcutRequest.Disconnect -> if (connectionInfo.shouldAllowDisconnect()) disconnect()
             ShortcutRequest.ChangeServer -> onRegionClick()
             ShortcutRequest.OpenSettings -> router.updateDestination(Settings)

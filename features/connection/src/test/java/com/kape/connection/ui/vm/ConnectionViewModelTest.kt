@@ -16,8 +16,10 @@ import com.kape.contracts.Router
 import com.kape.data.Settings
 import com.kape.data.VpnPermission
 import com.kape.data.VpnRegionSelection
+import com.kape.localprefs.api.ConnectionStore
 import com.kape.rating.data.RatingDialogType
 import com.kape.rating.utils.RatingTool
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -76,6 +78,7 @@ internal class ConnectionViewModelTest {
                 dedicatedIpHome = mockk<DedicatedIpHome>(relaxed = true) { every { observeSignupBannerVisible() } returns flowOf(false) },
                 appUpdateStatus = mockk(relaxed = true) { every { hasUpdateAvailable } returns MutableStateFlow(false) },
                 paymentIssueChecker = mockk(relaxed = true),
+                connectionPrefs = mockk<ConnectionStore> { coEvery { getSelectedVpnServerNow() } returns de },
                 observeDisplayedServer =
                     mockk<ObserveDisplayedServerUseCase> {
                         every { this@mockk() } returns
@@ -130,10 +133,19 @@ internal class ConnectionViewModelTest {
     }
 
     @Test
-    fun `the connect shortcut connects unless already connected`() {
+    fun `the connect shortcut connects to the selected server`() {
         shortcuts.tryEmit(ShortcutRequest.Connect)
 
         verify(exactly = 1) { connect(de, true, any()) }
+    }
+
+    @Test
+    fun `the connect shortcut does nothing while connecting`() {
+        inConnectState = true
+
+        shortcuts.tryEmit(ShortcutRequest.Connect)
+
+        verify(exactly = 0) { connect(any(), any(), any()) }
     }
 
     @Test
