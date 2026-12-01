@@ -242,39 +242,6 @@ jobs:
           path: app/build/outputs/apk/google/debug/${{ steps.build_id.outputs.build_id }}.apk
           retention-days: 7
 
-  build-e2e-apk:
-    name: Build E2E test APKs
-    needs: [ktlintCheck, verifyDependencyMetadata]
-    if: |
-      always() &&
-      needs.ktlintCheck.result == 'success' &&
-      (needs.verifyDependencyMetadata.result == 'success' || needs.verifyDependencyMetadata.result == 'skipped')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout the code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Setup JAVA 21
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: 'temurin'
-          java-version: 21
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
-        with:
-          cache-read-only: false   # write so the e2e-testing matrix jobs can read a warm build cache
-
-      # All e2e-testing matrix legs build this exact same noinapp debug + androidTest
-      # variant (they only differ by which test class they filter to). Building it once here
-      # with the Gradle build cache enabled means the matrix jobs hit cache on compile/dex/
-      # resource tasks instead of redundantly rebuilding the app from scratch in every leg.
-      # Scoped to :app: (matching what :app:connectedNoinappDebugAndroidTest itself builds) so we
-      # don't also build every library module's own standalone androidTest variant, which nothing
-      # in this workflow otherwise exercises.
-      - name: Build E2E APKs
-        run: ./gradlew :app:assembleNoinappDebug :app:assembleNoinappDebugAndroidTest
-
   # Populates the AVD snapshot cache with no secrets in the job environment at all (no
   # PIA_VALID_*), so a compromised reactivecircus/android-emulator-runner
   # invocation while creating the snapshot has nothing to exfiltrate. Runs once, ahead of the
@@ -335,14 +302,17 @@ jobs:
 
   e2e-testing:
     name: Run end to end instrumentation tests (${{ matrix.test-class }})
-    needs: [ktlintCheck, verifyDependencyMetadata, build-e2e-apk, warm-avd-cache]
+    needs: [ktlintCheck, verifyDependencyMetadata, warm-avd-cache]
     if: |
       always() &&
       needs.ktlintCheck.result == 'success' &&
       (needs.verifyDependencyMetadata.result == 'success' || needs.verifyDependencyMetadata.result == 'skipped') &&
-      needs.build-e2e-apk.result == 'success' &&
       needs.warm-avd-cache.result == 'success'
     runs-on: ubuntu-latest
+    # All runs share one PIA test account, which the API throttles; this caps the e2e legs running across all branches at one per test class.
+    concurrency:
+      group: e2e-${{ matrix.test-class }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:

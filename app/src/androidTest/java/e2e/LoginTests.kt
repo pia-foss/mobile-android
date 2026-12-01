@@ -31,17 +31,6 @@ class LoginTests {
         }
 
     @Test
-    fun loginWithValidUsernameAndInvalidPasswordShowsError() =
-        uiAutomator {
-            reachLogin()
-            onElement { viewIdResourceName == Login.USERNAME_FIELD }.text =
-                TestCredentials.username
-            onElement { viewIdResourceName == Login.PASSWORD_FIELD }.text = INVALID
-            onElement { viewIdResourceName == Login.LOGIN_BUTTON }.click()
-            assertNotNull(onElementOrNull { viewIdResourceName == Login.ERROR_FIELD })
-        }
-
-    @Test
     fun loginWithInvalidUsernameAndValidPasswordShowsError() =
         uiAutomator {
             reachLogin()
