@@ -46,7 +46,7 @@ class LogoutTests {
             onElement { viewIdResourceName == SideMenu.SETTINGS_BUTTON }.click()
 
             assertNotNull(
-                device.wait(Until.hasObject(By.textContains("WireGuard")), TIMEOUT),
+                device.wait(Until.hasObject(By.textContains("Automatic")), TIMEOUT),
             )
         }
 }
