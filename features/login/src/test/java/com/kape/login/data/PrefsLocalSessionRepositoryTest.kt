@@ -1,5 +1,6 @@
 package com.kape.login.data
 
+import com.kape.localprefs.prefs.AutoProtocolNudgePrefs
 import com.kape.localprefs.prefs.ConnectionPrefs
 import com.kape.localprefs.prefs.ConsentPrefs
 import com.kape.localprefs.prefs.CsiPrefs
@@ -31,6 +32,7 @@ internal class PrefsLocalSessionRepositoryTest {
     private val kpi = mockk<KpiPrefs>(relaxed = true)
     private val consent = mockk<ConsentPrefs>(relaxed = true)
     private val rating = mockk<RatingPrefs>(relaxed = true)
+    private val autoProtocolNudge = mockk<AutoProtocolNudgePrefs>(relaxed = true)
     private val storeData = mockk<StoreDataCleaner>(relaxed = true)
 
     private val repository =
@@ -47,6 +49,7 @@ internal class PrefsLocalSessionRepositoryTest {
             kpi,
             consent,
             rating,
+            autoProtocolNudge,
             storeData,
         )
 
@@ -55,8 +58,20 @@ internal class PrefsLocalSessionRepositoryTest {
         runTest {
             repository.clear()
 
-            listOf(connection, csi, customization, dip, networkManagement, shadowsocksRegion, shortcut, vpnRegion, settings, kpi, rating)
-                .forEach { coVerify { it.clear() } }
+            listOf(
+                connection,
+                csi,
+                customization,
+                dip,
+                networkManagement,
+                shadowsocksRegion,
+                shortcut,
+                vpnRegion,
+                settings,
+                kpi,
+                rating,
+                autoProtocolNudge,
+            ).forEach { coVerify { it.clear() } }
             coVerify { consent.clearAllowSharing() }
             coVerify { storeData.clear() }
         }

@@ -12,25 +12,30 @@ import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import okio.Buffer
 import okio.buffer
 import okio.source
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 
 @Suppress("RestrictedApi")
 internal class EncryptedPreferencesSerializer(
-    context: Context,
-    name: String,
+    private val file: File,
+    private val buildAead: () -> Aead,
 ) : Serializer<Preferences> {
     override val defaultValue: Preferences = emptyPreferences()
 
-    private val aead: Aead? =
-        try {
-            buildAead(context, name)
+    private var cachedAead: Aead? = null
+
+    // Keystore failures can be transient, so a failed build is retried on the next read or write.
+    private fun aead(): Aead? =
+        cachedAead ?: try {
+            buildAead().also { cachedAead = it }
         } catch (e: Exception) {
             null
         }
 
     override suspend fun readFrom(input: InputStream): Preferences {
         val bytes = input.readBytes()
+        val aead = aead()
         if (bytes.isEmpty() || aead == null) return defaultValue
         return try {
             val decrypted = aead.decrypt(bytes, null)
@@ -44,26 +49,30 @@ internal class EncryptedPreferencesSerializer(
         t: Preferences,
         output: OutputStream,
     ) {
-        val aead = aead ?: return
+        // DataStore replaces the file with whatever is written here, so without a key keep the old encrypted
+        // bytes instead of wiping them. This session's changes then live only in memory.
+        val aead =
+            aead() ?: run {
+                if (file.exists()) output.write(file.readBytes())
+                return
+            }
         val buffer = Buffer()
         PreferencesSerializer.writeTo(t, buffer)
         output.write(aead.encrypt(buffer.readByteArray(), null))
     }
+}
 
-    private companion object {
-        fun buildAead(
-            context: Context,
-            name: String,
-        ): Aead {
-            AeadConfig.register()
-            return AndroidKeysetManager
-                .Builder()
-                .withSharedPref(context, "tink_keyset_$name", "tink_keysets")
-                .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
-                .withMasterKeyUri("android-keystore://datastore_master_key")
-                .build()
-                .keysetHandle
-                .getPrimitive(Aead::class.java)
-        }
-    }
+internal fun buildKeystoreAead(
+    context: Context,
+    name: String,
+): Aead {
+    AeadConfig.register()
+    return AndroidKeysetManager
+        .Builder()
+        .withSharedPref(context, "tink_keyset_$name", "tink_keysets")
+        .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
+        .withMasterKeyUri("android-keystore://datastore_master_key")
+        .build()
+        .keysetHandle
+        .getPrimitive(Aead::class.java)
 }

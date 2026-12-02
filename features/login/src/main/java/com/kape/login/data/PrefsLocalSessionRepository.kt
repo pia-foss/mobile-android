@@ -1,5 +1,6 @@
 package com.kape.login.data
 
+import com.kape.localprefs.prefs.AutoProtocolNudgePrefs
 import com.kape.localprefs.prefs.ConnectionPrefs
 import com.kape.localprefs.prefs.ConsentPrefs
 import com.kape.localprefs.prefs.CsiPrefs
@@ -30,6 +31,7 @@ internal class PrefsLocalSessionRepository(
     private val kpiPrefs: KpiPrefs,
     private val consentPrefs: ConsentPrefs,
     private val ratingPrefs: RatingPrefs,
+    private val autoProtocolNudgePrefs: AutoProtocolNudgePrefs,
     private val storeData: StoreDataCleaner,
 ) : LocalSessionRepository {
     override suspend fun isAutomationEnabled(): Boolean = settingsPrefs.isAutomationEnabledNow()
@@ -49,6 +51,7 @@ internal class PrefsLocalSessionRepository(
         kpiPrefs.clear()
         consentPrefs.clearAllowSharing()
         ratingPrefs.clear()
+        autoProtocolNudgePrefs.clear()
         storeData.clear()
     }
 }
