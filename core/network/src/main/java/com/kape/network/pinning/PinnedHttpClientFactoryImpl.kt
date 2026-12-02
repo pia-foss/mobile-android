@@ -19,45 +19,47 @@ internal class PinnedHttpClientFactoryImpl(
     override fun create(
         knownEndpoints: List<EndpointIdentity>,
         socketProtector: SocketProtector?,
-    ): HttpClient {
-        val trust = trustMaterial
-        val commonNameVerifier = CommonNameVerifier(knownEndpoints.toList())
+    ): HttpClient = pinnedHttpClient(trustMaterial, knownEndpoints, socketProtector)
+}
 
-        return HttpClient(OkHttp) {
-            engine {
-                config {
-                    // The handshake validates the chain against the pinned certificate through
-                    // this socket factory, so the hostname verifier only has to check the CN.
-                    sslSocketFactory(trust.sslSocketFactory, trust.trustManager)
-                    hostnameVerifier { endpoint, session ->
-                        verifyCommonName(commonNameVerifier, endpoint, session)
-                    }
-                    socketProtector?.let { socketFactory(ProtectingSocketFactory(it)) }
+internal fun pinnedHttpClient(
+    trust: PinnedTrustMaterial,
+    knownEndpoints: List<EndpointIdentity>,
+    socketProtector: SocketProtector?,
+): HttpClient {
+    val commonNameVerifier = CommonNameVerifier(knownEndpoints.toList())
+
+    return HttpClient(OkHttp) {
+        engine {
+            config {
+                // The handshake validates the chain against the pinned certificate through
+                // this socket factory, so the hostname verifier only has to check the CN.
+                sslSocketFactory(trust.sslSocketFactory, trust.trustManager)
+                hostnameVerifier { endpoint, session ->
+                    verifyCommonName(commonNameVerifier, endpoint, session)
                 }
-            }
-            install(HttpTimeout) {
-                requestTimeoutMillis = REQUEST_TIMEOUT_MS
+                socketProtector?.let { socketFactory(ProtectingSocketFactory(it)) }
             }
         }
-    }
-
-    private fun verifyCommonName(
-        verifier: CommonNameVerifier,
-        endpoint: String,
-        session: SSLSession,
-    ): Boolean {
-        val leaf =
-            try {
-                session.peerCertificates.firstOrNull() as? X509Certificate
-            } catch (e: SSLPeerUnverifiedException) {
-                return false
-            }
-        val commonName = leaf?.let { commonNameOf(it.subjectX500Principal) }
-        val matches = verifier.matches(endpoint, commonName)
-        return matches
-    }
-
-    companion object {
-        private const val REQUEST_TIMEOUT_MS = 8_000L
+        install(HttpTimeout) {
+            requestTimeoutMillis = REQUEST_TIMEOUT_MS
+        }
     }
 }
+
+private fun verifyCommonName(
+    verifier: CommonNameVerifier,
+    endpoint: String,
+    session: SSLSession,
+): Boolean {
+    val leaf =
+        try {
+            session.peerCertificates.firstOrNull() as? X509Certificate
+        } catch (e: SSLPeerUnverifiedException) {
+            return false
+        }
+    val commonName = leaf?.let { commonNameOf(it.subjectX500Principal) }
+    return verifier.matches(endpoint, commonName)
+}
+
+private const val REQUEST_TIMEOUT_MS = 8_000L
