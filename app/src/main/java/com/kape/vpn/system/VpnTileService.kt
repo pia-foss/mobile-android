@@ -2,6 +2,7 @@ package com.kape.vpn.system
 
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import androidx.annotation.StringRes
 import com.kape.contracts.ConnectionStatusSource
 import com.kape.ui.R
 import kotlinx.coroutines.Job
@@ -44,29 +45,27 @@ open class VpnTileService :
 
     private suspend fun updateTile() {
         val tile = qsTile ?: return
-        when (val state = getVpnTile()) {
-            VpnTile.LoggedOut -> {
-                tile.state = Tile.STATE_UNAVAILABLE
-                tile.label = getString(R.string.not_logged_in)
-            }
-
-            VpnTile.Disconnected -> {
-                tile.state = Tile.STATE_INACTIVE
-                tile.label = getString(R.string.qs_title)
-            }
-
-            is VpnTile.Connected -> {
-                tile.state = Tile.STATE_ACTIVE
-                tile.label =
-                    if (state.serverName.isEmpty()) {
-                        getString(
-                            R.string.qs_disconnect_nolocation,
-                        )
-                    } else {
-                        getString(R.string.qs_disconnect, state.serverName)
-                    }
-            }
-        }
+        val display = getVpnTile().toTileDisplay()
+        tile.state = display.state
+        tile.label = display.serverName?.let { getString(display.label, it) } ?: getString(display.label)
         tile.updateTile()
     }
 }
+
+internal data class TileDisplay(
+    val state: Int,
+    @param:StringRes val label: Int,
+    val serverName: String? = null,
+)
+
+internal fun VpnTile.toTileDisplay(): TileDisplay =
+    when (this) {
+        VpnTile.LoggedOut -> TileDisplay(Tile.STATE_UNAVAILABLE, R.string.not_logged_in)
+        VpnTile.Disconnected -> TileDisplay(Tile.STATE_INACTIVE, R.string.qs_title)
+        is VpnTile.Connected ->
+            if (serverName.isEmpty()) {
+                TileDisplay(Tile.STATE_ACTIVE, R.string.qs_disconnect_nolocation)
+            } else {
+                TileDisplay(Tile.STATE_ACTIVE, R.string.qs_disconnect, serverName)
+            }
+    }

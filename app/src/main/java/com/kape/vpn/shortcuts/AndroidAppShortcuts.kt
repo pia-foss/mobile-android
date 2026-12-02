@@ -18,46 +18,49 @@ internal class AndroidAppShortcuts(
     private val context: Context,
 ) : AppShortcuts {
     override fun publish(isConnected: Boolean) {
-        val connectLabel = if (isConnected) UiR.string.qs_disconnect_nolocation else UiR.string.qs_title
-        val connectAction = if (isConnected) ShortcutAction.Disconnect else ShortcutAction.Connect
-        val shortcuts =
-            listOf(
-                shortcut(CONNECT_ID, connectLabel, R.drawable.ic_protected, connectAction),
-                shortcut(CHANGE_SERVER_ID, UiR.string.change_server, R.drawable.ic_drawer_region, ShortcutAction.ServerSelection),
-                shortcut(SETTINGS_ID, UiR.string.settings, UiR.drawable.ic_settings, ShortcutAction.Settings),
-            )
         try {
-            ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+            ShortcutManagerCompat.setDynamicShortcuts(context, appShortcuts(isConnected).map(::shortcut))
         } catch (_: IllegalStateException) {
             // Android rate-limits shortcut updates. The next update brings them back in line.
         }
     }
 
-    private fun shortcut(
-        id: String,
-        @StringRes label: Int,
-        @DrawableRes icon: Int,
-        action: ShortcutAction,
-    ): ShortcutInfoCompat =
+    private fun shortcut(spec: ShortcutSpec): ShortcutInfoCompat =
         ShortcutInfoCompat
-            .Builder(context, id)
-            .setShortLabel(context.getString(label))
-            .setLongLabel(context.getString(label))
-            .setIcon(IconCompat.createWithResource(context, icon))
+            .Builder(context, spec.id)
+            .setShortLabel(context.getString(spec.label))
+            .setLongLabel(context.getString(spec.label))
+            .setIcon(IconCompat.createWithResource(context, spec.icon))
             .setIntent(
                 Intent(context, MainActivity::class.java).apply {
-                    this.action = action.intentAction
+                    action = spec.action.intentAction
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 },
             ).build()
-
-    private companion object {
-        // Kept from mobile-android, so shortcuts users pinned keep working after updating.
-        const val CONNECT_ID = "connecttovpn"
-        const val CHANGE_SERVER_ID = "changeServer"
-        const val SETTINGS_ID = "settings"
-    }
 }
+
+internal data class ShortcutSpec(
+    val id: String,
+    @param:StringRes val label: Int,
+    @param:DrawableRes val icon: Int,
+    val action: ShortcutAction,
+)
+
+internal fun appShortcuts(isConnected: Boolean): List<ShortcutSpec> =
+    listOf(
+        if (isConnected) {
+            ShortcutSpec(CONNECT_ID, UiR.string.qs_disconnect_nolocation, R.drawable.ic_protected, ShortcutAction.Disconnect)
+        } else {
+            ShortcutSpec(CONNECT_ID, UiR.string.qs_title, R.drawable.ic_protected, ShortcutAction.Connect)
+        },
+        ShortcutSpec(CHANGE_SERVER_ID, UiR.string.change_server, R.drawable.ic_drawer_region, ShortcutAction.ServerSelection),
+        ShortcutSpec(SETTINGS_ID, UiR.string.settings, UiR.drawable.ic_settings, ShortcutAction.Settings),
+    )
+
+// Kept from mobile-android, so shortcuts users pinned keep working after updating.
+private const val CONNECT_ID = "connecttovpn"
+private const val CHANGE_SERVER_ID = "changeServer"
+private const val SETTINGS_ID = "settings"
 
 @Singleton(binds = [ShortcutRequestRepository::class])
 internal class PrefsShortcutRequestRepository(
