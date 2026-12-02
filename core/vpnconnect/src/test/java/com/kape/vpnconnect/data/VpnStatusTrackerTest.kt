@@ -5,6 +5,7 @@ import com.kape.data.ConnectionStatus
 import com.kape.platformsdk.vpn.service.models.KapeVPNConnectionStatus
 import com.kape.vpnconnect.utils.NotificationHandler
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.TestScope
@@ -12,7 +13,11 @@ import org.junit.jupiter.api.Test
 
 class VpnStatusTrackerTest {
     private val context: Context = mockk { every { getString(any()) } returns "" }
-    private val notificationHandler: NotificationHandler = mockk(relaxed = true)
+    private val notificationHandler: NotificationHandler =
+        mockk {
+            justRun { update(any()) }
+            justRun { cancel() }
+        }
     private val tracker = VpnStatusTracker(context, notificationHandler, TestScope())
 
     @Test

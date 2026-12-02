@@ -15,9 +15,11 @@ import com.kape.data.AutomationLocation
 import com.kape.localprefs.api.SettingsStore
 import com.kape.networkmanagement.data.NetworkBehavior
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
@@ -36,15 +38,28 @@ internal class AutomationViewModelTest {
     private var enabled = false
     private var fineLocation = true
     private var backgroundLocation = true
-    private val router = mockk<Router>(relaxed = true)
+    private val router = mockk<Router> { justRun { updateDestination(any()) } }
     private val settingsPrefs =
-        mockk<SettingsStore>(relaxed = true) {
+        mockk<SettingsStore> {
             every { isAutomationEnabled } returns MutableStateFlow(false)
             coEvery { isAutomationEnabledNow() } answers { enabled }
+            coJustRun { setAutomationEnabled(any()) }
         }
-    private val monitor = mockk<NetworkObserver>(relaxed = true) { every { ssid } returns MutableStateFlow(null) }
-    private val service = mockk<AutomationServiceControl>(relaxed = true)
-    private val rules = mockk<NetworkRulesRepository>(relaxed = true) { every { getRules() } returns emptyFlow() }
+    private val monitor =
+        mockk<NetworkObserver> {
+            every { ssid } returns MutableStateFlow(null)
+            coJustRun { reapplyRules() }
+        }
+    private val service =
+        mockk<AutomationServiceControl> {
+            justRun { start() }
+            justRun { stop() }
+        }
+    private val rules =
+        mockk<NetworkRulesRepository> {
+            every { getRules() } returns emptyFlow()
+            coJustRun { addRule(any(), any()) }
+        }
     private val permissions =
         mockk<LocationPermissionStatus> {
             every { isFineLocationPermissionGranted() } answers { fineLocation }

@@ -10,6 +10,7 @@ import com.kape.settings.data.OpenVpnSettings
 import com.kape.settings.data.Transport
 import com.kape.settings.data.VpnProtocols
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -19,7 +20,19 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 internal class SettingsUseCasesTest {
-    private val prefs = mockk<SettingsStore>(relaxed = true)
+    private var excludedApps = emptyList<String>()
+    private val prefs =
+        mockk<SettingsStore> {
+            coJustRun { setSelectedProtocol(any()) }
+            coJustRun { setShadowsocksObfuscationEnabled(any()) }
+            coJustRun { setOpenVpnSettings(any()) }
+            coJustRun { setAllowLocalTrafficEnabled(any()) }
+            coJustRun { setDebugLoggingEnabled(any()) }
+            coJustRun { setExternalProxyAppEnabled(any()) }
+            coJustRun { setExternalProxyAppPackageName(any()) }
+            coEvery { getVpnExcludedAppsNow() } answers { excludedApps }
+            coEvery { setVpnExcludedApps(any()) } answers { excludedApps = firstArg() }
+        }
 
     @Test
     fun `choosing a protocol other than OpenVPN turns shadowsocks off`() =
@@ -75,7 +88,7 @@ internal class SettingsUseCasesTest {
     @Test
     fun `turning debug logging off deletes the stored logs`() =
         runTest {
-            val csiPrefs = mockk<CsiStore>(relaxed = true)
+            val csiPrefs = mockk<CsiStore> { coJustRun { clearProtocolDebugLogs() } }
 
             SetDebugLoggingUseCase(prefs, csiPrefs)(false)
 
@@ -85,24 +98,22 @@ internal class SettingsUseCasesTest {
     @Test
     fun `excluding an app keeps the apps already excluded`() =
         runTest {
-            coEvery { prefs.getVpnExcludedAppsNow() } returns listOf("com.bank")
+            excludedApps = listOf("com.bank")
 
             EditExcludedAppsUseCase(prefs).add("com.game")
 
-            coVerify { prefs.setVpnExcludedApps(listOf("com.bank", "com.game")) }
+            assertEquals(listOf("com.bank", "com.game"), excludedApps)
         }
 
     @Test
     fun `changing the proxy app stops excluding the previous one`() =
         runTest {
             coEvery { prefs.getExternalProxyAppPackageNameNow() } returns "com.old.proxy"
-            coEvery { prefs.getVpnExcludedAppsNow() } returns listOf("com.bank", "com.old.proxy")
-            val excludedApps = mockk<EditExcludedAppsUseCase>(relaxed = true)
+            excludedApps = listOf("com.bank", "com.old.proxy")
 
-            SetExternalProxyAppUseCase(prefs, excludedApps)("com.new.proxy")
+            SetExternalProxyAppUseCase(prefs, EditExcludedAppsUseCase(prefs))("com.new.proxy")
 
-            coVerify { excludedApps.remove("com.old.proxy") }
-            coVerify { excludedApps.add("com.new.proxy") }
+            assertEquals(listOf("com.bank", "com.new.proxy"), excludedApps)
             coVerify { prefs.setExternalProxyAppEnabled(true) }
         }
 
@@ -110,12 +121,11 @@ internal class SettingsUseCasesTest {
     fun `clearing the proxy app turns it off`() =
         runTest {
             coEvery { prefs.getExternalProxyAppPackageNameNow() } returns "com.old.proxy"
-            val excludedApps = mockk<EditExcludedAppsUseCase>(relaxed = true)
+            excludedApps = listOf("com.bank", "com.old.proxy")
 
-            SetExternalProxyAppUseCase(prefs, excludedApps)("")
+            SetExternalProxyAppUseCase(prefs, EditExcludedAppsUseCase(prefs))("")
 
-            coVerify { excludedApps.remove("com.old.proxy") }
-            coVerify(exactly = 0) { excludedApps.add(any()) }
+            assertEquals(listOf("com.bank"), excludedApps)
             coVerify { prefs.setExternalProxyAppEnabled(false) }
         }
 

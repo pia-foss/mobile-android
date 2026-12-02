@@ -1,6 +1,7 @@
 package com.kape.csi.data
 
 import com.kape.localprefs.prefs.CsiPrefs
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.mockk
 import org.junit.jupiter.api.AfterEach
@@ -9,7 +10,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 internal class CrashRecorderTest {
-    private val prefs = mockk<CsiPrefs>(relaxed = true)
+    private val prefs = mockk<CsiPrefs> { coJustRun { setLastKnownException(any()) } }
     private var originalHandler: Thread.UncaughtExceptionHandler? = null
 
     @BeforeEach

@@ -8,8 +8,10 @@ import com.kape.regions.shadowsocks.domain.ShadowsocksRegionRepository
 import com.kape.regions.shadowsocks.domain.usecase.ObserveShadowsocksServersUseCase
 import com.kape.regions.shadowsocks.domain.usecase.RefreshShadowsocksServersUseCase
 import com.kape.regions.shadowsocks.domain.usecase.SelectShadowsocksServerUseCase
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +34,12 @@ internal class ShadowsocksRegionSelectionViewModelTest {
     private val paris = server("Paris")
     private val repository = FakeShadowsocksRepository(listOf(berlin, paris))
     private val favorites = MutableStateFlow(emptyList<String>())
-    private val prefs = mockk<ShadowsocksRegionStore>(relaxed = true) { every { observeFavorites() } returns favorites }
-    private val router = mockk<Router>(relaxed = true)
+    private val prefs =
+        mockk<ShadowsocksRegionStore> {
+            every { observeFavorites() } returns favorites
+            coJustRun { addToFavorites(any()) }
+        }
+    private val router = mockk<Router> { justRun { navigateBack() } }
 
     private lateinit var viewModel: ShadowsocksRegionSelectionViewModel
 

@@ -12,6 +12,7 @@ import com.kape.vpnregionselection.domain.usecase.ObserveVpnRegionsUseCase
 import com.kape.vpnregionselection.vpnServer
 import io.mockk.coEvery
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,7 @@ internal class VpnRegionSelectionViewModelTest {
     private var connected = false
 
     private val connectToRegion = mockk<ConnectToVpnRegionUseCase> { every { this@mockk(any()) } returns Job() }
-    private val router = mockk<Router>(relaxed = true)
+    private val router = mockk<Router> { justRun { navigateBack() } }
     private val connectionInfo = mockk<ConnectionInfoProvider> { every { isConnected() } answers { connected } }
     private val connectionPrefs = mockk<ConnectionStore> { coEvery { getSelectedVpnServerNow() } returns de }
     private val observeRegions =
@@ -54,8 +55,8 @@ internal class VpnRegionSelectionViewModelTest {
         viewModel =
             VpnRegionSelectionViewModel(
                 observeVpnRegions = observeRegions,
-                refreshVpnServers = mockk(relaxed = true),
-                toggleFavoriteVpnRegion = mockk(relaxed = true),
+                refreshVpnServers = mockk(),
+                toggleFavoriteVpnRegion = mockk(),
                 connectToVpnRegion = connectToRegion,
                 connectionInfo = connectionInfo,
                 connectionPrefs = connectionPrefs,

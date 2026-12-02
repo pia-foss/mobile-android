@@ -9,6 +9,7 @@ import com.kape.vpn.automation.StartAutomationIfEnabledUseCase
 import com.kape.vpnlauncher.VpnLauncher
 import io.mockk.coEvery
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
@@ -19,7 +20,11 @@ internal class SystemEventUseCasesTest {
     private var automationEnabled = false
     private var automationStarts = 0
     private val startAutomation = StartAutomationIfEnabledUseCase({ automationEnabled }, AutomationServiceLauncher { automationStarts++ })
-    private val launcher = mockk<VpnLauncher>(relaxed = true)
+    private val launcher =
+        mockk<VpnLauncher> {
+            justRun { launchVpn() }
+            justRun { stopVpn() }
+        }
     private var snoozeEnd = 0L
     private val connectionPrefs = mockk<ConnectionPrefs> { coEvery { getLastSnoozeEndTimeNow() } answers { snoozeEnd } }
     private var launchOnBoot = true

@@ -2,6 +2,7 @@ package com.kape.settings.ui.vm
 
 import com.kape.localprefs.api.ConnectionStore
 import com.kape.localprefs.api.SettingsStore
+import com.kape.settings.data.ObfuscationOptions
 import com.kape.settings.data.OpenVpnSettings
 import com.kape.settings.data.Transport
 import io.mockk.every
@@ -31,19 +32,24 @@ internal class ObfuscationSettingsViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val prefs =
-            mockk<SettingsStore>(relaxed = true) {
+            mockk<SettingsStore> {
                 every { isExternalProxyAppEnabled } returns proxyEnabled
                 every { openVpnSettings } returns openVpn
+                every { customObfuscation } returns MutableStateFlow(null)
+                every { externalProxyAppPackageName } returns MutableStateFlow("")
+                every { isShadowsocksObfuscationEnabled } returns MutableStateFlow(false)
+                every { isAllowLocalTrafficEnabled } returns MutableStateFlow(true)
+                every { selectedObfuscationOption } returns MutableStateFlow(ObfuscationOptions.PIA)
             }
         viewModel =
             ObfuscationSettingsViewModel(
                 prefs = prefs,
-                connectionPrefs = mockk<ConnectionStore>(relaxed = true),
-                setTransportUseCase = mockk(relaxed = true),
-                setAllowLocalNetwork = mockk(relaxed = true),
-                isNumericIp = mockk(relaxed = true),
-                router = mockk(relaxed = true),
-                reconnectPrompt = mockk(relaxed = true),
+                connectionPrefs = mockk<ConnectionStore> { every { proxyPort } returns MutableStateFlow("") },
+                setTransportUseCase = mockk(),
+                setAllowLocalNetwork = mockk(),
+                isNumericIp = mockk(),
+                router = mockk(),
+                reconnectPrompt = mockk(),
             )
     }
 

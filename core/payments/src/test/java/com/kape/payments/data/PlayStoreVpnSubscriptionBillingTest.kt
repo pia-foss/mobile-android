@@ -16,6 +16,7 @@ import com.kape.payments.domain.BillingState
 import com.kape.payments.domain.OfferedPlans
 import com.kape.payments.domain.SubscriptionPlan
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -34,7 +35,14 @@ import org.junit.jupiter.api.Test
 
 internal class PlayStoreVpnSubscriptionBillingTest {
     private val play = FakePlayBilling()
-    private val prefs = mockk<SubscriptionPrefs>(relaxed = true)
+    private val prefs =
+        mockk<SubscriptionPrefs> {
+            coJustRun { storeSubscriptions(any()) }
+            coJustRun { storePlans(any()) }
+            coJustRun { storePurchase(any()) }
+            coJustRun { removePurchase() }
+            coJustRun { clear() }
+        }
     private var fetched: List<Subscription>? = null
     private val billing = PlayStoreVpnSubscriptionBilling(prefs, { fetched }, TestScope(UnconfinedTestDispatcher()))
     private val activity = mockk<Activity>()

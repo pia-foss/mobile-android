@@ -6,8 +6,10 @@ import com.kape.contracts.Router
 import com.kape.customization.data.Element
 import com.kape.localprefs.api.CustomizationStore
 import com.kape.localprefs.data.customization.ScreenElement
+import io.mockk.coJustRun
 import io.mockk.coVerifyOrder
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,8 +30,8 @@ internal class CustomizationViewModelTest {
             ScreenElement(Element.QuickConnect, "quick"),
             ScreenElement(Element.Traffic, "traffic"),
         )
-    private val prefs = mockk<CustomizationStore>(relaxed = true)
-    private val router = mockk<Router>(relaxed = true)
+    private val prefs = mockk<CustomizationStore> { coJustRun { setElements(any()) } }
+    private val router = mockk<Router> { justRun { navigateBack() } }
     private lateinit var viewModel: CustomizationViewModel
 
     @BeforeEach

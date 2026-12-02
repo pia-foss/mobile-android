@@ -8,8 +8,10 @@ import com.kape.contracts.AppUpdateStatus
 import com.kape.contracts.LogoutUseCase
 import com.kape.contracts.Router
 import com.kape.data.Splash
+import io.mockk.coJustRun
 import io.mockk.coVerifyOrder
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,8 +38,8 @@ internal class SideMenuViewModelTest {
                 return account
             }
         }
-    private val logout = mockk<LogoutUseCase>(relaxed = true)
-    private val router = mockk<Router>(relaxed = true)
+    private val logout = mockk<LogoutUseCase> { coJustRun { logout() } }
+    private val router = mockk<Router> { justRun { updateDestination(any()) } }
 
     private fun viewModel() =
         SideMenuViewModel(

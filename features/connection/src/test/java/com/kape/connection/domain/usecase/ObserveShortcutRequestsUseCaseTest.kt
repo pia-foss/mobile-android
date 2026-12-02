@@ -1,6 +1,7 @@
 package com.kape.connection.domain.usecase
 
 import com.kape.localprefs.api.ShortcutStore
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -12,11 +13,12 @@ import org.junit.jupiter.api.Test
 
 internal class ObserveShortcutRequestsUseCaseTest {
     private val prefs =
-        mockk<ShortcutStore>(relaxed = true) {
+        mockk<ShortcutStore> {
             every { isShortcutConnectToVpn } returns MutableStateFlow(false)
             every { isShortcutDisconnectVpn } returns MutableStateFlow(false)
             every { isShortcutChangeServer } returns MutableStateFlow(true)
             every { isShortcutSettings } returns MutableStateFlow(false)
+            coJustRun { setShortcutChangeServer(false) }
         }
 
     @Test

@@ -7,6 +7,7 @@ import com.privateinternetaccess.account.AndroidAccountAPI
 import com.privateinternetaccess.account.model.response.DedicatedIPInformationResponse
 import com.privateinternetaccess.account.model.response.DedicatedIPInformationResponse.DedicatedIPInformation
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.invoke
@@ -34,9 +35,11 @@ internal class AccountDedicatedIpRepositoryTest {
 
     // The cached flow is empty until something collects it; removal must read the stored list instead.
     private val dipPrefs =
-        mockk<DipPrefs>(relaxed = true) {
+        mockk<DipPrefs> {
             every { dedicatedIps } returns MutableStateFlow(emptyList())
             coEvery { getDedicatedIpsNow() } returns listOf(dip)
+            coJustRun { addDedicatedIp(any()) }
+            coJustRun { removeDedicatedIp(any()) }
         }
     private val api = mockk<AndroidAccountAPI>()
     private val repository = AccountDedicatedIpRepository(api, dipPrefs)

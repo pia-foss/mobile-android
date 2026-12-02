@@ -12,6 +12,7 @@ import com.kape.network.pinning.EndpointIdentity
 import com.kape.portforwarding.domain.PortForwardingApi
 import com.kape.settings.data.VpnProtocols
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -26,8 +27,8 @@ import java.util.concurrent.TimeUnit
 
 internal class PortForwardingManagerTest {
     private val api = FakeApi()
-    private val connectionPrefs = mockk<ConnectionPrefs>(relaxed = true)
-    private val settingsPrefs = mockk<SettingsPrefs>(relaxed = true)
+    private val connectionPrefs = mockk<ConnectionPrefs>()
+    private val settingsPrefs = mockk<SettingsPrefs>()
     private val useCase = PortForwardingManager(api, connectionPrefs, settingsPrefs)
 
     private val server =
@@ -64,6 +65,7 @@ internal class PortForwardingManagerTest {
         runTest {
             coEvery { connectionPrefs.getPortBindingInfoNow() } returns null
             api.assignment = binding(port = 47000, expiresInDays = 60)
+            coJustRun { connectionPrefs.setPortBindingInformation(any()) }
 
             useCase.bindPort("vpn-token")
 
@@ -89,11 +91,13 @@ internal class PortForwardingManagerTest {
         runTest {
             coEvery { connectionPrefs.getPortBindingInfoNow() } returns binding(port = 46000, expiresInDays = 3)
             api.assignment = binding(port = 47000, expiresInDays = 60)
+            coJustRun { connectionPrefs.setPortBindingInformation(any()) }
 
             useCase.bindPort("vpn-token")
 
             assertEquals("47000", useCase.port.value)
             assertEquals(1, api.assignmentRequests)
+            coVerify { connectionPrefs.setPortBindingInformation(api.assignment) }
         }
 
     @Test
@@ -112,6 +116,7 @@ internal class PortForwardingManagerTest {
             coEvery { settingsPrefs.getSelectedProtocolNow() } returns VpnProtocols.Automatic
             coEvery { connectionPrefs.getPortBindingInfoNow() } returns null
             api.assignment = binding(port = 47000, expiresInDays = 60)
+            coJustRun { connectionPrefs.setPortBindingInformation(any()) }
 
             useCase.bindPort("vpn-token")
 

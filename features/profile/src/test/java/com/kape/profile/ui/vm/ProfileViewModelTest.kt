@@ -7,7 +7,9 @@ import com.kape.contracts.LogoutUseCase
 import com.kape.contracts.Router
 import com.kape.data.Splash
 import com.kape.data.WebDestination
+import io.mockk.coJustRun
 import io.mockk.coVerifyOrder
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
@@ -35,8 +37,8 @@ internal class ProfileViewModelTest {
         object : AccountDetailsRepository {
             override suspend fun getAccountDetails() = account
         }
-    private val logout = mockk<LogoutUseCase>(relaxed = true)
-    private val router = mockk<Router>(relaxed = true)
+    private val logout = mockk<LogoutUseCase> { coJustRun { logout() } }
+    private val router = mockk<Router> { justRun { updateDestination(any()) } }
 
     private fun viewModel() = ProfileViewModel(GetAccountDetailsUseCase(repository), logout, router)
 

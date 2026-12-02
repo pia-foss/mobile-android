@@ -12,6 +12,7 @@ import com.kape.vpnconnect.platformsdk.ServiceLogger
 import com.kape.vpnconnect.worker.PortForwardingWorker
 import com.privateinternetaccess.account.AndroidAccountAPI
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
@@ -33,8 +34,8 @@ internal class ConnectionDataSourceImplTest {
 
     private val context: Context = mockk()
     private val accountApi: AndroidAccountAPI = mockk()
-    private val connectionPrefs: ConnectionPrefs = mockk(relaxed = true)
-    private val workManager: WorkManager = mockk(relaxed = true)
+    private val connectionPrefs: ConnectionPrefs = mockk()
+    private val workManager: WorkManager = mockk()
     private val settingsPrefs: SettingsPrefs = mockk()
 
     @BeforeEach
@@ -66,6 +67,7 @@ internal class ConnectionDataSourceImplTest {
     fun `startPortForwarding - enqueues a unique 15-minute worker that keeps an existing one`() =
         runTest {
             val request = slot<PeriodicWorkRequest>()
+            every { workManager.enqueueUniquePeriodicWork(any(), any(), any()) } returns mockk()
 
             createDataSource(backgroundScope).startPortForwarding()
 
@@ -83,6 +85,10 @@ internal class ConnectionDataSourceImplTest {
     @Test
     fun `stopPortForwarding - clears the gateway and binding info, then cancels the worker`() =
         runTest {
+            coJustRun { connectionPrefs.clearGateway() }
+            coJustRun { connectionPrefs.clearPortBindingInfo() }
+            every { workManager.cancelUniqueWork(any()) } returns mockk()
+
             createDataSource(this).stopPortForwarding()
             testScheduler.advanceUntilIdle()
 
