@@ -83,21 +83,21 @@ class ConnectionManagerImpl(
         stopCallback: () -> Unit,
         showDialog: () -> Unit,
     ) {
-        if (settingsPrefs.getSelectedProtocolNow() != VpnProtocols.Automatic && server.endpoints[selectedServerGroup()].isNullOrEmpty()) {
+        if (!hasEndpointsForSelectedProtocol(server)) {
             problemDetector.onProtocolNotAvailable()
             showDialog()
             return
         }
 
         connectionInProgress.set(true)
-        connectionInfo.updateInfo(server.name, server.iso, isManual)
-        connectionPrefs.setSelectedVpnServer(server)
-        connectionPrefs.addToQuickConnect(server.key, server.isDedicatedIp)
-
         if (!startShadowsocks(stopCallback)) {
             connectionInProgress.set(false)
             return
         }
+
+        connectionInfo.updateInfo(server.name, server.iso, isManual)
+        connectionPrefs.setSelectedVpnServer(server)
+        connectionPrefs.addToQuickConnect(server.key, server.isDedicatedIp)
 
         val job =
             connectionJobMutex.withLock {
@@ -187,17 +187,19 @@ class ConnectionManagerImpl(
         ).isSuccess
     }
 
-    private suspend fun selectedServerGroup(): VpnServer.ServerGroup? =
-        when (settingsPrefs.getSelectedProtocolNow()) {
-            VpnProtocols.WireGuard -> VpnServer.ServerGroup.WIREGUARD
+    private suspend fun hasEndpointsForSelectedProtocol(server: VpnServer): Boolean {
+        fun has(group: VpnServer.ServerGroup) = !server.endpoints[group].isNullOrEmpty()
+        return when (settingsPrefs.getSelectedProtocolNow()) {
+            VpnProtocols.Automatic -> true
+            VpnProtocols.WireGuard -> has(VpnServer.ServerGroup.WIREGUARD)
             VpnProtocols.OpenVPN ->
                 when (settingsPrefs.getOpenVpnSettingsNow().transport) {
-                    Transport.UDP -> VpnServer.ServerGroup.OPENVPN_UDP
-                    Transport.TCP -> VpnServer.ServerGroup.OPENVPN_TCP
-                    Transport.AUTO -> null
+                    Transport.UDP -> has(VpnServer.ServerGroup.OPENVPN_UDP)
+                    Transport.TCP -> has(VpnServer.ServerGroup.OPENVPN_TCP)
+                    Transport.AUTO -> has(VpnServer.ServerGroup.OPENVPN_UDP) || has(VpnServer.ServerGroup.OPENVPN_TCP)
                 }
-            VpnProtocols.Automatic -> null
         }
+    }
 
     private val serviceConnection =
         object : ServiceConnection {
@@ -233,7 +235,15 @@ class ConnectionManagerImpl(
                 context,
                 Intent(context, PiaService::class.java).putExtra(PiaService.EXTRA_MANUAL_START, true),
             )
-            context.bindService(Intent(context, PiaService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
+            if (!context.bindService(Intent(context, PiaService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)) {
+                // Android requires unbinding even when the bind fails; otherwise the connection leaks.
+                context.unbindService(serviceConnection)
+                context.stopService(Intent(context, PiaService::class.java))
+                bindAttempted = false
+                serviceDeferred = null
+                connectionInProgress.set(false)
+                deferred.cancel()
+            }
         }
         return deferred.await()
     }
