@@ -1,7 +1,5 @@
 package com.kape.vpnconnect.platformsdk
 
-import android.util.Base64
-import androidx.core.net.toUri
 import com.kape.localprefs.prefs.ConnectionPrefs
 import com.kape.network.pinning.EndpointIdentity
 import com.kape.network.pinning.PinnedHttpClientFactory
@@ -16,6 +14,9 @@ import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.URLBuilder
+import io.ktor.http.URLProtocol
+import io.ktor.util.encodeBase64
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -41,14 +42,11 @@ class PiaWgAuthenticator(
         val client = clientFor(EndpointIdentity(endpoint = authIp, commonName = endpointConfiguration.certDn))
 
         val keyPair = KeyPair()
-        val vpnTokenBase64 = Base64.encodeToString(connectionSource.getVpnToken().toByteArray(), Base64.NO_WRAP)
+        val vpnTokenBase64 = connectionSource.getVpnToken().encodeBase64()
         val url =
-            "https://$authIp:${endpointConfiguration.authPort}/$ADD_KEY_PATH"
-                .toUri()
-                .buildUpon()
-                .appendQueryParameter(PUBLIC_KEY_PARAM, keyPair.publicKey.toBase64())
+            URLBuilder(URLProtocol.HTTPS, authIp, endpointConfiguration.authPort, pathSegments = listOf(ADD_KEY_PATH))
+                .apply { parameters.append(PUBLIC_KEY_PARAM, keyPair.publicKey.toBase64()) }
                 .build()
-                .toString()
 
         val response =
             client.get(url) {

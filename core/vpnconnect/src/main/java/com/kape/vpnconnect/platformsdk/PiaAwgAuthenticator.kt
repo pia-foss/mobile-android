@@ -1,7 +1,6 @@
 package com.kape.vpnconnect.platformsdk
 
 import android.util.Log
-import androidx.core.net.toUri
 import com.kape.connection.model.AwgObfuscationSettings
 import com.kape.localprefs.prefs.ConnectionPrefs
 import com.kape.network.pinning.EndpointIdentity
@@ -16,6 +15,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.URLBuilder
+import io.ktor.http.URLProtocol
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -42,19 +43,18 @@ class PiaAwgAuthenticator(
 
         val keyPair = KeyPair()
         val url =
-            "https://$authIp:${endpointConfiguration.authPort}/$ADD_KEY_PATH"
-                .toUri()
-                .buildUpon()
-                .appendQueryParameter(TOKEN_PARAM, connectionSource.getVpnToken())
-                .appendQueryParameter(PUBLIC_KEY_PARAM, keyPair.publicKey.toBase64())
-                .build()
-                .toString()
+            URLBuilder(URLProtocol.HTTPS, authIp, endpointConfiguration.authPort, pathSegments = listOf(ADD_KEY_PATH))
+                .apply {
+                    parameters.append(TOKEN_PARAM, connectionSource.getVpnToken())
+                    parameters.append(PUBLIC_KEY_PARAM, keyPair.publicKey.toBase64())
+                }.build()
 
         val response =
             try {
                 client.get(url)
             } catch (e: Exception) {
-                Log.e(TAG, "add-awg-key request to $authIp failed", e)
+                // Only the type: Ktor exception messages can include the URL, which carries the VPN token.
+                Log.e(TAG, "add-awg-key request to $authIp failed: ${e::class.simpleName}")
                 throw e
             }
         val responseBody = response.bodyAsText()
