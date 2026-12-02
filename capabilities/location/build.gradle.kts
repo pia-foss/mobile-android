@@ -8,6 +8,7 @@ plugins {
 
 configure<LibraryExtension> {
     namespace = "com.kape.location"
+    testOptions.unitTests.isReturnDefaultValues = true
 
     shareFlavorSources("playservices", ProviderFlavor.WITH_PLAY_SERVICES)
     shareFlavorSources("noplayservices", listOf(ProviderFlavor.AMAZON, ProviderFlavor.META, ProviderFlavor.FDROID))
@@ -25,4 +26,9 @@ dependencies {
     implementation(libs.koin.core)
     implementation(libs.koin.android)
     implementation(libs.koin.annotations)
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.bundles.junit5.bundle)
+    testRuntimeOnly(libs.bundles.junit5.runtime.bundle)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockk)
 }
