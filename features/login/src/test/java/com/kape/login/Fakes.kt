@@ -2,11 +2,18 @@ package com.kape.login
 
 import com.kape.account.domain.AuthenticationRepository
 import com.kape.account.domain.LoginResult
+import com.kape.contracts.AppInfo
 import com.kape.contracts.ConnectionManager
 import com.kape.contracts.DebugLogCleaner
+import com.kape.contracts.DeviceInfo
 import com.kape.contracts.PermissionStatus
+import com.kape.contracts.PurchaseHistoryState
+import com.kape.contracts.StorePurchaseHistory
 import com.kape.data.vpnserver.VpnServer
+import com.kape.featureflags.domain.FeatureFlagRepository
 import com.kape.login.domain.LocalSessionRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 
 internal class Recorder {
     val events = mutableListOf<String>()
@@ -102,5 +109,44 @@ internal class FakeDebugLogs(
 
     override suspend fun clearDebugLogs() {
         recorder.events += "clear logs"
+    }
+}
+
+internal class FakeFlags(
+    vararg flags: String,
+) : FeatureFlagRepository {
+    private val flags = flags.toList()
+
+    override fun observeFlags() = flowOf(flags)
+
+    override suspend fun refresh() = Unit
+}
+
+internal class FakeAppInfo(
+    override val buildFlavor: String = "google",
+) : AppInfo {
+    override val buildType = "debug"
+    override val versionName = "4.0.0"
+    override val versionCode = 400
+    override val isFreshInstall = false
+}
+
+internal object FakeDevice : DeviceInfo {
+    override val manufacturer = "Google"
+    override val model = "Pixel 9"
+    override val osVersion = "15"
+}
+
+internal class FakePurchaseHistory : StorePurchaseHistory {
+    override val state = MutableStateFlow<PurchaseHistoryState>(PurchaseHistoryState.Default)
+    var onRequest: () -> PurchaseHistoryState = { PurchaseHistoryState.Default }
+    var successesReported = 0
+
+    override fun request() {
+        state.value = onRequest()
+    }
+
+    override suspend fun onReceiptLoginSucceeded() {
+        successesReported++
     }
 }

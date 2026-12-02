@@ -1,18 +1,13 @@
 package com.kape.signup.domain.usecase
 
-import android.app.Activity
 import com.kape.data.ComposeDestination
 import com.kape.data.Subscribe
 import com.kape.data.TvWelcome
 import com.kape.data.TvWelcomeBack
 import com.kape.data.WelcomeBack
+import com.kape.signup.FakeConsent
+import com.kape.signup.FakeStore
 import com.kape.signup.domain.Credentials
-import com.kape.signup.domain.SharingConsentRepository
-import com.kape.signup.domain.StoreOffer
-import com.kape.signup.domain.SubscriptionStore
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -31,7 +26,8 @@ internal class SignupUseCasesTest {
         isSubscribed: Boolean,
         expected: ComposeDestination,
     ) = runTest {
-        val destination = SubmitConsentUseCase(consent, FakeStore(isSubscribed))(allowSharing = true, isFirstScreen = true, isTv = isTv)
+        val destination =
+            SubmitConsentUseCase(consent, FakeStore(isSubscribed = isSubscribed))(allowSharing = true, isFirstScreen = true, isTv = isTv)
 
         assertEquals(expected, destination)
         assertEquals(true, consent.allowSharing)
@@ -40,7 +36,9 @@ internal class SignupUseCasesTest {
     @Test
     fun `consent asked during signup continues in place`() =
         runTest {
-            assertNull(SubmitConsentUseCase(consent, FakeStore(false))(allowSharing = false, isFirstScreen = false, isTv = false))
+            assertNull(
+                SubmitConsentUseCase(consent, FakeStore(isSubscribed = false))(allowSharing = false, isFirstScreen = false, isTv = false),
+            )
             assertEquals(false, consent.allowSharing)
         }
 
@@ -79,38 +77,4 @@ internal class SignupUseCasesTest {
                 Arguments.of(true, true, TvWelcomeBack),
             )
     }
-}
-
-private class FakeConsent : SharingConsentRepository {
-    var allowSharing: Boolean? = null
-    var decided = false
-
-    override suspend fun setAllowSharing(allow: Boolean) {
-        allowSharing = allow
-        decided = true
-    }
-
-    override suspend fun hasMadeDecision() = decided
-}
-
-private class FakeStore(
-    private val isSubscribed: Boolean,
-) : SubscriptionStore {
-    override val offer = MutableStateFlow<StoreOffer>(StoreOffer.None)
-    override val purchaseCompleted = emptyFlow<Unit>()
-
-    override fun hasActiveSubscription() = flowOf(isSubscribed)
-
-    override suspend fun hasResumablePurchase() = false
-
-    override fun register(activity: Activity) = Unit
-
-    override fun loadPlans(activity: Activity) = Unit
-
-    override fun purchase(
-        planId: String,
-        activity: Activity,
-    ) = Unit
-
-    override fun reset() = Unit
 }
