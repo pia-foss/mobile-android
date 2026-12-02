@@ -24,9 +24,11 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -45,6 +47,7 @@ internal class ConnectionViewModelTest {
     private val de = vpnServer("de")
     private var vpnAllowed = true
     private var inConnectState = false
+    private var connected = false
     private val shortcuts = MutableSharedFlow<ShortcutRequest>(extraBufferCapacity = 4)
     private val ratingPrompts = MutableStateFlow<RatingDialogType?>(null)
 
@@ -55,7 +58,7 @@ internal class ConnectionViewModelTest {
     private val connectionInfo =
         mockk<ConnectionInfoProvider>(relaxed = true) {
             every { isInConnectState() } answers { inConnectState }
-            every { isConnected() } answers { inConnectState }
+            every { isConnected() } answers { connected }
         }
 
     private lateinit var viewModel: ConnectionViewModel
@@ -63,33 +66,37 @@ internal class ConnectionViewModelTest {
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        viewModel =
-            ConnectionViewModel(
-                router = router,
-                permissions = mockk<PermissionStatus> { every { isVpnProfileInstalled() } answers { vpnAllowed } },
-                connectionInfo = connectionInfo,
-                connect = connect,
-                disconnect = disconnect,
-                quickConnect = mockk(relaxed = true),
-                switchToAutomaticProtocol = mockk(relaxed = true),
-                snooze = mockk(relaxed = true),
-                ratingTool = ratingTool,
-                problemDetector = mockk(relaxed = true) { every { showNudge } returns MutableStateFlow(false) },
-                dedicatedIpHome = mockk<DedicatedIpHome>(relaxed = true) { every { observeSignupBannerVisible() } returns flowOf(false) },
-                appUpdateStatus = mockk(relaxed = true) { every { hasUpdateAvailable } returns MutableStateFlow(false) },
-                paymentIssueChecker = mockk(relaxed = true),
-                connectionPrefs = mockk<ConnectionStore> { coEvery { getSelectedVpnServerNow() } returns de },
-                observeDisplayedServer =
-                    mockk<ObserveDisplayedServerUseCase> {
-                        every { this@mockk() } returns
-                            flowOf(DisplayedServer(de, isOptimal = false, showOptimalLocationInfo = false))
-                    },
-                observeScreenElements = mockk<ObserveScreenElementsUseCase> { every { this@mockk() } returns emptyFlow() },
-                connectOnLaunch = mockk<ConnectOnLaunchUseCase>(relaxed = true),
-                observeShortcutRequests = mockk<ObserveShortcutRequestsUseCase> { every { this@mockk() } returns shortcuts },
-                networkStatus = mockk(relaxed = true) { every { isOnline } returns MutableStateFlow(true) },
-            )
+        viewModel = createViewModel()
     }
+
+    private fun createViewModel(
+        connectOnLaunch: ConnectOnLaunchUseCase = mockk(relaxed = true),
+        shortcutRequests: Flow<ShortcutRequest> = shortcuts,
+    ) = ConnectionViewModel(
+        router = router,
+        permissions = mockk<PermissionStatus> { every { isVpnProfileInstalled() } answers { vpnAllowed } },
+        connectionInfo = connectionInfo,
+        connect = connect,
+        disconnect = disconnect,
+        quickConnect = mockk(relaxed = true),
+        switchToAutomaticProtocol = mockk(relaxed = true),
+        snooze = mockk(relaxed = true),
+        ratingTool = ratingTool,
+        problemDetector = mockk(relaxed = true) { every { showNudge } returns MutableStateFlow(false) },
+        dedicatedIpHome = mockk<DedicatedIpHome>(relaxed = true) { every { observeSignupBannerVisible() } returns flowOf(false) },
+        appUpdateStatus = mockk(relaxed = true) { every { hasUpdateAvailable } returns MutableStateFlow(false) },
+        paymentIssueChecker = mockk(relaxed = true),
+        connectionPrefs = mockk<ConnectionStore> { coEvery { getSelectedVpnServerNow() } returns de },
+        observeDisplayedServer =
+            mockk<ObserveDisplayedServerUseCase> {
+                every { this@mockk() } returns
+                    flowOf(DisplayedServer(de, isOptimal = false, showOptimalLocationInfo = false))
+            },
+        observeScreenElements = mockk<ObserveScreenElementsUseCase> { every { this@mockk() } returns emptyFlow() },
+        connectOnLaunch = connectOnLaunch,
+        observeShortcutRequests = mockk<ObserveShortcutRequestsUseCase> { every { this@mockk() } returns shortcutRequests },
+        networkStatus = mockk(relaxed = true) { every { isOnline } returns MutableStateFlow(true) },
+    )
 
     @AfterEach
     fun tearDown() {
@@ -104,7 +111,7 @@ internal class ConnectionViewModelTest {
     }
 
     @Test
-    fun `the button disconnects while connected or connecting`() {
+    fun `the button disconnects while connecting, before the tunnel is up`() {
         inConnectState = true
 
         viewModel.onConnectionButtonClicked()
@@ -140,10 +147,27 @@ internal class ConnectionViewModelTest {
     }
 
     @Test
-    fun `the connect shortcut does nothing while connecting`() {
+    fun `the connect shortcut does nothing while connecting, before the tunnel is up`() {
         inConnectState = true
 
         shortcuts.tryEmit(ShortcutRequest.Connect)
+
+        verify(exactly = 0) { connect(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a pending connect shortcut waits for connect-on-launch, so it does not start a second connection`() {
+        val launchFinished = CompletableDeferred<Unit>()
+        val connectOnLaunch =
+            mockk<ConnectOnLaunchUseCase> {
+                coEvery { this@mockk(any()) } coAnswers {
+                    launchFinished.await()
+                    inConnectState = true
+                }
+            }
+
+        createViewModel(connectOnLaunch, shortcutRequests = flowOf(ShortcutRequest.Connect))
+        launchFinished.complete(Unit)
 
         verify(exactly = 0) { connect(any(), any(), any()) }
     }
