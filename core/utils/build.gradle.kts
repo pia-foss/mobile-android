@@ -4,6 +4,7 @@ plugins {
 
 android {
     namespace = "com.kape.utils"
+    testOptions.unitTests.isReturnDefaultValues = true
 }
 
 dependencies {
@@ -21,6 +22,7 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.bundles.junit5.bundle)
     testRuntimeOnly(libs.bundles.junit5.runtime.bundle)
+    testImplementation(libs.mockk)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
 }
