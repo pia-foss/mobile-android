@@ -12,6 +12,7 @@ import com.kape.portforwarding.data.PortForwardingManager
 import com.kape.vpnconnect.domain.ClientStateDataSource
 import com.kape.vpnconnect.utils.NotificationHandler
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -45,7 +46,15 @@ internal class ConnectionInfoProviderImplTest {
     private lateinit var tracker: VpnStatusTracker
 
     private fun TestScope.createProvider(): ConnectionInfoProviderImpl {
-        tracker = VpnStatusTracker(context, mockk<NotificationHandler>(relaxed = true), backgroundScope)
+        tracker =
+            VpnStatusTracker(
+                context,
+                mockk<NotificationHandler> {
+                    justRun { update(any()) }
+                    justRun { cancel() }
+                },
+                backgroundScope,
+            )
         return ConnectionInfoProviderImpl(tracker, clientState, connectionPrefs, portForwarding, networkStatus, events, backgroundScope)
     }
 

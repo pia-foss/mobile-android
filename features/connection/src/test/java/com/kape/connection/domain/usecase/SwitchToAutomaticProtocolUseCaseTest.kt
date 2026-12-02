@@ -5,6 +5,7 @@ import com.kape.contracts.ConnectionManager
 import com.kape.localprefs.api.SettingsStore
 import com.kape.settings.data.VpnProtocols
 import com.kape.vpnconnect.domain.ConnectionProblemDetector
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.mockk
@@ -12,9 +13,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
 internal class SwitchToAutomaticProtocolUseCaseTest {
-    private val problemDetector = mockk<ConnectionProblemDetector>(relaxed = true)
-    private val settingsPrefs = mockk<SettingsStore>(relaxed = true)
-    private val connectionManager = mockk<ConnectionManager>(relaxed = true)
+    private val problemDetector = mockk<ConnectionProblemDetector> { coJustRun { onSwitchToAutomaticAccepted() } }
+    private val settingsPrefs = mockk<SettingsStore> { coJustRun { setSelectedProtocol(any()) } }
+    private val connectionManager = mockk<ConnectionManager> { coJustRun { reconnect(any(), any()) } }
 
     @Test
     fun `switching selects the automatic protocol and reconnects to the current server`() =

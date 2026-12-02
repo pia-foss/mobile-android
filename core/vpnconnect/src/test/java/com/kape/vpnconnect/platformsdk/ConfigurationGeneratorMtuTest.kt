@@ -1,6 +1,7 @@
 package com.kape.vpnconnect.platformsdk
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import com.kape.data.vpnserver.VpnServer
 import com.kape.data.vpnserver.VpnServer.ServerEndpointDetails
 import com.kape.data.vpnserver.VpnServer.ServerGroup
@@ -17,6 +18,7 @@ import com.kape.vpnconnect.domain.ConnectionDataSource
 import com.kape.vpnconnect.domain.GetActiveInterfaceDnsUseCase
 import com.kape.vpnconnect.utils.CountryDetector
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -25,8 +27,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class ConfigurationGeneratorMtuTest {
-    private val settingsPrefs = mockk<SettingsPrefs>(relaxed = true)
-    private val connectionPrefs = mockk<ConnectionPrefs>(relaxed = true)
+    private val settingsPrefs = mockk<SettingsPrefs>()
+    private val connectionPrefs = mockk<ConnectionPrefs>()
     private val countryDetector = mockk<CountryDetector>()
 
     private val server =
@@ -66,11 +68,11 @@ class ConfigurationGeneratorMtuTest {
         generator =
             ConfigurationGenerator(
                 caCertificate = "",
-                connectionSource = mockk<ConnectionDataSource>(relaxed = true),
+                connectionSource = mockk<ConnectionDataSource> { every { getVpnToken() } returns "vpn_user:vpn_pass" },
                 settingsPrefs = settingsPrefs,
                 connectionPrefs = connectionPrefs,
-                getActiveInterfaceDnsUseCase = mockk<GetActiveInterfaceDnsUseCase>(relaxed = true),
-                context = mockk<Context>(relaxed = true),
+                getActiveInterfaceDnsUseCase = mockk<GetActiveInterfaceDnsUseCase>(),
+                context = mockk<Context> { every { applicationInfo } returns ApplicationInfo().apply { dataDir = "/data/pia" } },
                 countryDetector = countryDetector,
             )
     }
@@ -112,6 +114,19 @@ class ConfigurationGeneratorMtuTest {
                 assertEquals(1350, it.mtu)
                 assertTrue(it.ovpnConfiguration.contains("mssfix 1350"))
             }
+        }
+
+    @Test
+    fun `openvpn signs in with the user and password from the vpn token`() =
+        runTest {
+            coEvery { settingsPrefs.getSelectedProtocolNow() } returns VpnProtocols.OpenVPN
+            coEvery { settingsPrefs.getOpenVpnSettingsNow() } returns OpenVpnSettings()
+
+            val configuration = generator.generateConfigurations().filterIsInstance<OpenVpnConfiguration>().first()
+
+            assertEquals("vpn_user", configuration.username)
+            assertEquals("vpn_pass", configuration.password)
+            assertTrue(configuration.ovpnConfiguration.contains("management /data/pia/management unix"))
         }
 
     @Test

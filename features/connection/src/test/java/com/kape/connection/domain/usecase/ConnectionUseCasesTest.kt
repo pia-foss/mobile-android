@@ -9,9 +9,11 @@ import com.kape.localprefs.api.SettingsStore
 import com.kape.localprefs.api.VpnRegionStore
 import com.kape.regions.vpn.domain.usecase.GetOptimalVpnServerUseCase
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.CoroutineScope
@@ -20,15 +22,21 @@ import org.junit.jupiter.api.Test
 
 internal class ConnectionUseCasesTest {
     private val de = vpnServer("de")
-    private val connectionManager = mockk<ConnectionManager>(relaxed = true) { every { isConnectionInProgress() } returns false }
-    private val snooze = mockk<SnoozeStatus>(relaxed = true)
-    private val settingsPrefs = mockk<SettingsStore>(relaxed = true)
-    private val connectionPrefs = mockk<ConnectionStore>(relaxed = true)
+    private val connectionManager =
+        mockk<ConnectionManager> {
+            every { isConnectionInProgress() } returns false
+            coJustRun { connect(any(), any(), any(), any()) }
+            coJustRun { disconnect() }
+        }
+    private val snooze = mockk<SnoozeStatus> { justRun { cancelSnooze() } }
+    private val settingsPrefs = mockk<SettingsStore>()
+    private val connectionPrefs = mockk<ConnectionStore>()
 
     @Test
     fun `disconnecting with automation on remembers that the user disconnected`() =
         runTest {
             coEvery { settingsPrefs.isAutomationEnabledNow() } returns true
+            coJustRun { connectionPrefs.setDisconnectedByUser(true) }
 
             DisconnectUseCase(connectionManager, connectionPrefs, settingsPrefs, backgroundScope)().join()
 
@@ -52,7 +60,7 @@ internal class ConnectionUseCasesTest {
     @Test
     fun `quick connect selects the server, ends the snooze and reconnects, disconnecting when the connection stops`() =
         runTest {
-            val vpnRegionPrefs = mockk<VpnRegionStore>(relaxed = true)
+            val vpnRegionPrefs = mockk<VpnRegionStore> { coJustRun { selectVpnServer(any()) } }
             val stopCallback = slot<() -> Unit>()
             coEvery { connectionManager.reconnect(de, capture(stopCallback)) } returns Unit
 

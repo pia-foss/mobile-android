@@ -6,6 +6,7 @@ import com.kape.networkmanagement.data.NetworkItem
 import com.kape.networkmanagement.data.NetworkType
 import com.kape.networkmanagement.utils.NetworkUtil
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
@@ -19,10 +20,13 @@ import org.junit.jupiter.api.Test
 internal class NetworkRulesManagerTest {
     private val rules = MutableStateFlow<List<NetworkItem>>(emptyList())
     private val prefs =
-        mockk<NetworkManagementPrefs>(relaxed = true) {
+        mockk<NetworkManagementPrefs> {
             every { allRules } returns rules
             coEvery { getAllRulesNow() } answers { rules.value }
             coEvery { addDefaultRule(any()) } answers { rules.value += firstArg<NetworkItem>() }
+            coJustRun { addRuleForNetwork(any(), any()) }
+            coJustRun { removeRuleForNetwork(any()) }
+            coJustRun { updateRuleForNetwork(any(), any()) }
         }
 
     private val openWifi =

@@ -8,6 +8,7 @@ import com.privateinternetaccess.account.AccountRequestError
 import com.privateinternetaccess.account.AndroidAccountAPI
 import com.privateinternetaccess.account.model.response.ClientStatusInformation
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -24,7 +25,7 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class ClientStateDataSourceImplTest {
     private val accountApi: AndroidAccountAPI = mockk()
-    private val connectionPrefs: ConnectionPrefs = mockk(relaxed = true)
+    private val connectionPrefs: ConnectionPrefs = mockk()
     private val networkStatus = FakeNetworkStatus()
 
     private val responses = ArrayDeque<ClientStatusInformation?>()
@@ -38,6 +39,8 @@ internal class ClientStateDataSourceImplTest {
             secondArg<(ClientStatusInformation?, List<AccountRequestError>) -> Unit>()(response, emptyList())
         }
         coEvery { connectionPrefs.getClientIpNow() } returns CLIENT_IP
+        coJustRun { connectionPrefs.setClientIp(any()) }
+        coJustRun { connectionPrefs.setVpnIp(any()) }
     }
 
     private fun createDataSource(scope: CoroutineScope) = ClientStateDataSourceImpl(accountApi, connectionPrefs, networkStatus, scope)

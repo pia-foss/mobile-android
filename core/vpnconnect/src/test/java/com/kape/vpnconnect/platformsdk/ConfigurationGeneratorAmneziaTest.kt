@@ -24,8 +24,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class ConfigurationGeneratorAmneziaTest {
-    private val settingsPrefs = mockk<SettingsPrefs>(relaxed = true)
-    private val connectionPrefs = mockk<ConnectionPrefs>(relaxed = true)
+    private val settingsPrefs = mockk<SettingsPrefs>()
+    private val connectionPrefs = mockk<ConnectionPrefs>()
 
     private val server =
         VpnServer(
@@ -62,12 +62,12 @@ class ConfigurationGeneratorAmneziaTest {
         generator =
             ConfigurationGenerator(
                 caCertificate = "",
-                connectionSource = mockk<ConnectionDataSource>(relaxed = true),
+                connectionSource = mockk<ConnectionDataSource>(),
                 settingsPrefs = settingsPrefs,
                 connectionPrefs = connectionPrefs,
-                getActiveInterfaceDnsUseCase = mockk<GetActiveInterfaceDnsUseCase>(relaxed = true),
-                context = mockk<Context>(relaxed = true),
-                countryDetector = mockk<CountryDetector>(relaxed = true),
+                getActiveInterfaceDnsUseCase = mockk<GetActiveInterfaceDnsUseCase>(),
+                context = mockk<Context>(),
+                countryDetector = mockk<CountryDetector>(),
             )
     }
 

@@ -10,8 +10,10 @@ import com.kape.networkmanagement.data.NetworkItem
 import com.kape.networkmanagement.data.NetworkType
 import com.kape.vpnlauncher.VpnLauncher
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,8 +31,16 @@ internal class ApplyNetworkRuleUseCaseTest {
     private var automationEnabled = true
     private var snoozeEndTime = 0L
     private val status = MutableStateFlow(ConnectionStatus.DISCONNECTED)
-    private val connectionPrefs = mockk<ConnectionStore>(relaxed = true) { coEvery { getLastSnoozeEndTimeNow() } answers { snoozeEndTime } }
-    private val launcher = mockk<VpnLauncher>(relaxed = true)
+    private val connectionPrefs =
+        mockk<ConnectionStore> {
+            coEvery { getLastSnoozeEndTimeNow() } answers { snoozeEndTime }
+            coJustRun { setDisconnectedByUser(any()) }
+        }
+    private val launcher =
+        mockk<VpnLauncher> {
+            justRun { launchVpn() }
+            justRun { stopVpn() }
+        }
     private val applyRule =
         ApplyNetworkRuleUseCase(
             settingsPrefs = mockk<SettingsStore> { coEvery { isAutomationEnabledNow() } answers { automationEnabled } },

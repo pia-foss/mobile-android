@@ -31,11 +31,11 @@ import kotlin.time.Duration.Companion.days
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConnectionProblemDetectorTest {
-    private val connectionStatusProvider = mockk<ConnectionStatusSource>(relaxed = true)
-    private val settingsPrefs = mockk<SettingsStore>(relaxed = true)
-    private val usageProvider = mockk<UsageProvider>(relaxed = true)
-    private val networkConnectionListener = mockk<NetworkStatus>(relaxed = true)
-    private val nudgePrefs = mockk<AutoProtocolNudgeStore>(relaxed = true)
+    private val connectionStatusProvider = mockk<ConnectionStatusSource>()
+    private val settingsPrefs = mockk<SettingsStore>()
+    private val usageProvider = mockk<UsageProvider>()
+    private val networkConnectionListener = mockk<NetworkStatus>()
+    private val nudgePrefs = mockk<AutoProtocolNudgeStore>()
 
     private val statusFlow = MutableStateFlow<ConnectionStatus>(ConnectionStatus.DISCONNECTED)
     private val tunnelErrorFlow = MutableStateFlow<KapeVpnTunnelError?>(null)

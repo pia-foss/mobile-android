@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test
 internal class PlayStoreDipSubscriptionBillingTest {
     private val play = FakePlayBilling()
     private val context = mockk<Context> { every { applicationContext } returns this@mockk }
-    private val billing = PlayStoreDipSubscriptionBilling(context, mockk(relaxed = true))
+    private val billing = PlayStoreDipSubscriptionBilling(context, mockk())
     private val activity = mockk<Activity>()
 
     private val yearly = product("dip_yearly", phase(99_990_000, BillingPeriod.YEARLY, "$99.99"))

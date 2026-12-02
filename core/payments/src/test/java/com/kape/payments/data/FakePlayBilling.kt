@@ -19,7 +19,7 @@ import io.mockk.unmockkStatic
 
 // The billing classes build their own BillingClient, so the static builder is replaced to hand them this fake.
 internal class FakePlayBilling {
-    val client = mockk<BillingClient>(relaxed = true)
+    val client = mockk<BillingClient>()
     private val listener = slot<PurchasesUpdatedListener>()
 
     init {
@@ -30,6 +30,7 @@ internal class FakePlayBilling {
         mockkStatic(BillingClient::class)
         every { BillingClient.newBuilder(any()) } returns builder
         every { client.isReady } returns false
+        every { client.launchBillingFlow(any(), any()) } returns result(BillingClient.BillingResponseCode.OK)
         // Play's purchase-screen builders call it, and the Android stubs in unit tests throw.
         mockkStatic(TextUtils::class)
         every { TextUtils.isEmpty(any()) } answers { firstArg<CharSequence?>().isNullOrEmpty() }
@@ -90,6 +91,7 @@ internal class FakePlayBilling {
                     every { offerToken } returns "offer-$id"
                     every { pricingPhases } returns mockk { every { pricingPhaseList } returns phases.toList() }
                 }
+            // Relaxed because Play's purchase-screen builder reads obfuscated internals of it.
             return mockk(relaxed = true) {
                 every { productId } returns id
                 every { productType } returns BillingClient.ProductType.SUBS
