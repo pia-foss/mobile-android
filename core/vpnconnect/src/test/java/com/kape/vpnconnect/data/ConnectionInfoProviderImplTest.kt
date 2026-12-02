@@ -19,7 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -58,10 +58,23 @@ internal class ConnectionInfoProviderImplTest {
         return ConnectionInfoProviderImpl(tracker, clientState, connectionPrefs, portForwarding, networkStatus, events, backgroundScope)
     }
 
+    // Collectors run on the app scope in production, so each step lets them catch up explicitly.
+    private fun TestScope.status(status: KapeVPNConnectionStatus) {
+        tracker.onSdkStatusChanged(status)
+        runCurrent()
+    }
+
+    private fun TestScope.online(online: Boolean) {
+        networkStatus.isOnline.value = online
+        runCurrent()
+    }
+
+    private fun TestScope.startedProvider() = createProvider().also { runCurrent() }
+
     @Test
     fun `starting disconnected - fetches the public ip`() =
-        runTest(UnconfinedTestDispatcher()) {
-            createProvider()
+        runTest {
+            startedProvider()
 
             assertEquals(1, clientState.publicIpRequests)
             assertEquals(0, clientState.vpnIpRequests)
@@ -69,94 +82,96 @@ internal class ConnectionInfoProviderImplTest {
 
     @Test
     fun `connecting - cancels an in-flight public ip fetch`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             clientState.publicIpGate = CompletableDeferred()
-            createProvider()
+            startedProvider()
 
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Connecting)
+            status(KapeVPNConnectionStatus.Connecting)
 
             assertEquals(1, clientState.cancelledPublicIpRequests)
         }
 
     @Test
     fun `connected - fetches the vpn ip`() =
-        runTest(UnconfinedTestDispatcher()) {
-            createProvider()
+        runTest {
+            startedProvider()
 
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Connected)
+            status(KapeVPNConnectionStatus.Connected)
 
             assertEquals(1, clientState.vpnIpRequests)
         }
 
     @Test
     fun `disconnected again after a connection - fetches the public ip again`() =
-        runTest(UnconfinedTestDispatcher()) {
-            createProvider()
+        runTest {
+            startedProvider()
 
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Connected)
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Disconnected)
+            status(KapeVPNConnectionStatus.Connected)
+            status(KapeVPNConnectionStatus.Disconnected)
 
             assertEquals(2, clientState.publicIpRequests)
         }
 
     @Test
     fun `requestClientIp - while a fetch is in flight - does not start a second one`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             clientState.publicIpGate = CompletableDeferred()
-            val provider = createProvider()
+            val provider = startedProvider()
 
             provider.requestClientIp()
             provider.requestClientIp()
+            runCurrent()
 
             assertEquals(1, clientState.publicIpRequests)
         }
 
     @Test
     fun `requestClientIp - after the previous fetch finished - starts a new one`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val provider = createProvider()
+        runTest {
+            val provider = startedProvider()
 
             provider.requestClientIp()
+            runCurrent()
 
             assertEquals(2, clientState.publicIpRequests)
         }
 
     @Test
     fun `back online while disconnected - refreshes the public ip`() =
-        runTest(UnconfinedTestDispatcher()) {
-            createProvider()
+        runTest {
+            startedProvider()
 
-            networkStatus.isOnline.value = false
-            networkStatus.isOnline.value = true
+            online(false)
+            online(true)
 
             assertEquals(2, clientState.publicIpRequests)
         }
 
     @Test
     fun `back online while connected - does not refresh the public ip`() =
-        runTest(UnconfinedTestDispatcher()) {
-            createProvider()
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Connected)
+        runTest {
+            startedProvider()
+            status(KapeVPNConnectionStatus.Connected)
 
-            networkStatus.isOnline.value = false
-            networkStatus.isOnline.value = true
+            online(false)
+            online(true)
 
             assertEquals(1, clientState.publicIpRequests)
         }
 
     @Test
     fun `sdk status changes - are reported as kpi events with the current manual flag`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val provider = createProvider()
+        runTest {
+            val provider = startedProvider()
             provider.updateInfo(name = "Germany", iso = "de", isManual = true)
 
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Connecting)
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Connected)
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Reconnecting)
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Paused)
+            status(KapeVPNConnectionStatus.Connecting)
+            status(KapeVPNConnectionStatus.Connected)
+            status(KapeVPNConnectionStatus.Reconnecting)
+            status(KapeVPNConnectionStatus.Paused)
             provider.resetConnectionInfo()
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Disconnecting)
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Disconnected)
+            status(KapeVPNConnectionStatus.Disconnecting)
+            status(KapeVPNConnectionStatus.Disconnected)
 
             assertEquals(
                 listOf(
@@ -174,45 +189,45 @@ internal class ConnectionInfoProviderImplTest {
 
     @Test
     fun `no sdk status yet - reports the initial disconnected status`() =
-        runTest(UnconfinedTestDispatcher()) {
-            createProvider()
+        runTest {
+            startedProvider()
 
             assertEquals(listOf(ConnectionStatus.DISCONNECTED to false), events.reported)
         }
 
     @Test
     fun `connection state helpers - reflect the tracked status`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val provider = createProvider()
+        runTest {
+            val provider = startedProvider()
 
             assertFalse(provider.isConnected())
             assertFalse(provider.isInConnectState())
             assertFalse(provider.shouldAllowDisconnect())
 
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Connecting)
+            status(KapeVPNConnectionStatus.Connecting)
             assertFalse(provider.isConnected())
             assertTrue(provider.isInConnectState())
             assertTrue(provider.shouldAllowDisconnect())
 
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Connected)
+            status(KapeVPNConnectionStatus.Connected)
             assertTrue(provider.isConnected())
             assertTrue(provider.isInConnectState())
 
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Reconnecting)
+            status(KapeVPNConnectionStatus.Reconnecting)
             assertTrue(provider.isInConnectState())
 
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Paused)
+            status(KapeVPNConnectionStatus.Paused)
             assertFalse(provider.isInConnectState())
             assertTrue(provider.shouldAllowDisconnect())
 
-            tracker.onSdkStatusChanged(KapeVPNConnectionStatus.Disconnecting)
+            status(KapeVPNConnectionStatus.Disconnecting)
             assertFalse(provider.shouldAllowDisconnect())
         }
 
     @Test
     fun `updateInfo and resetConnectionInfo - set and clear the server details`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val provider = createProvider()
+        runTest {
+            val provider = startedProvider()
 
             provider.updateInfo(name = "Germany", iso = "de", isManual = true)
             assertEquals("Germany", provider.name)

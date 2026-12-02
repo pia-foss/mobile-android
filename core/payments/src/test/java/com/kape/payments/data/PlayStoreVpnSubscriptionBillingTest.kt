@@ -21,6 +21,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -30,6 +31,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -44,7 +46,8 @@ internal class PlayStoreVpnSubscriptionBillingTest {
             coJustRun { clear() }
         }
     private var fetched: List<Subscription>? = null
-    private val billing = PlayStoreVpnSubscriptionBilling(prefs, { fetched }, TestScope(UnconfinedTestDispatcher()))
+    private val appScope = TestScope()
+    private val billing = PlayStoreVpnSubscriptionBilling(prefs, { fetched }, appScope)
     private val activity = mockk<Activity>()
 
     private val subscription = Subscription("pia_yearly", false, "yearly", "59.99", null)
@@ -188,10 +191,18 @@ internal class PlayStoreVpnSubscriptionBillingTest {
         runTest {
             connectAndLoadPlans()
 
+            val stored = CompletableDeferred<Unit>()
+            coEvery { prefs.storePurchase(any()) } coAnswers { stored.await() }
+
             billing.purchase("pia_yearly", activity)
             play.completesPurchase(BillingResponseCode.OK, purchase("pia_yearly", orderId = "order", token = "token"))
+            appScope.testScheduler.runCurrent()
 
             coVerify { prefs.storePurchase(PurchaseData("token", "pia_yearly", "order")) }
+            assertNotEquals(BillingState.Purchased, billing.state.value)
+
+            stored.complete(Unit)
+            appScope.testScheduler.runCurrent()
             assertEquals(BillingState.Purchased, billing.state.value)
         }
 
