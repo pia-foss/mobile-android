@@ -9,7 +9,10 @@ import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 internal class ConnectUseCaseTest {
@@ -54,5 +57,38 @@ internal class ConnectUseCaseTest {
                 connectionManager.disconnect()
                 connectionManager.connect(de, true, any(), any())
             }
+        }
+
+    @Test
+    fun `the caller's protocol-not-available callback is the one shown, and a non-manual connect stays non-manual`() =
+        runTest {
+            val showDialog = slot<() -> Unit>()
+            coEvery { connectionManager.connect(any(), any(), any(), capture(showDialog)) } returns Unit
+            var notAvailable = 0
+
+            ConnectUseCase(
+                connectionManager,
+                snooze,
+                getOptimal,
+                backgroundScope,
+            )(vpnServer("de"), isManual = false) { notAvailable++ }.join()
+            showDialog.captured()
+
+            assertEquals(1, notAvailable)
+            coVerify { connectionManager.connect(any(), false, any(), any()) }
+        }
+
+    @Test
+    fun `the stop callback disconnects`() =
+        runTest {
+            val stopCallback = slot<() -> Unit>()
+            coEvery { connectionManager.connect(any(), any(), capture(stopCallback), any()) } returns Unit
+            ConnectUseCase(connectionManager, snooze, getOptimal, backgroundScope)(vpnServer("de"), onProtocolNotAvailable = {}).join()
+            coVerify(exactly = 0) { connectionManager.disconnect() }
+
+            stopCallback.captured()
+            runCurrent()
+
+            coVerify(exactly = 1) { connectionManager.disconnect() }
         }
 }
