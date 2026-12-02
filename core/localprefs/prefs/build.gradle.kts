@@ -4,6 +4,7 @@ plugins {
 
 android {
     namespace = "com.kape.localprefs.prefs"
+    testOptions.unitTests.isReturnDefaultValues = true
 }
 
 dependencies {

@@ -24,7 +24,7 @@ open class Prefs(
 
     val dataStore: DataStore<Preferences> =
         DataStoreFactory.create(
-            serializer = EncryptedPreferencesSerializer(context, name),
+            serializer = EncryptedPreferencesSerializer(context.preferencesDataStoreFile(name)) { buildKeystoreAead(context, name) },
             produceFile = { context.preferencesDataStoreFile(name) },
             migrations = listOf(EncryptedSharedPrefsMigration(context, name)),
             scope = scope,
