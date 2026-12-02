@@ -142,6 +142,65 @@ internal class ConnectionManagerImplTest {
         }
 
     @Test
+    fun `connect - OpenVPN over AUTO transport with only UDP endpoints - connects`() =
+        runTest(UnconfinedTestDispatcher()) {
+            coEvery { settingsPrefs.getSelectedProtocolNow() } returns VpnProtocols.OpenVPN
+            coEvery { settingsPrefs.getOpenVpnSettingsNow() } returns OpenVpnSettings(transport = Transport.AUTO)
+            val manager = createManager()
+
+            launch {
+                manager.connect(
+                    server(groups = setOf(VpnServer.ServerGroup.OPENVPN_UDP)),
+                    isManual = true,
+                    stopCallback = {},
+                    showDialog = {},
+                )
+            }
+            bindService()
+
+            verify(exactly = 0) { problemDetector.onProtocolNotAvailable() }
+            coVerify { service.startVpn(EXCLUDED_APPS) }
+        }
+
+    @Test
+    fun `connect - OpenVPN over AUTO transport without OpenVPN endpoints - shows the dialog`() =
+        runTest(UnconfinedTestDispatcher()) {
+            coEvery { settingsPrefs.getSelectedProtocolNow() } returns VpnProtocols.OpenVPN
+            coEvery { settingsPrefs.getOpenVpnSettingsNow() } returns OpenVpnSettings(transport = Transport.AUTO)
+            val manager = createManager()
+            var dialogShown = false
+
+            manager.connect(server(groups = setOf(VpnServer.ServerGroup.WIREGUARD)), isManual = true, stopCallback = {}, showDialog = {
+                dialogShown = true
+            })
+
+            assertTrue(dialogShown)
+            verify(exactly = 0) { context.bindService(any(), any(), any<Int>()) }
+        }
+
+    @Test
+    fun `connect - service fails to bind - aborts instead of waiting forever and can retry`() =
+        runTest(UnconfinedTestDispatcher()) {
+            every { context.bindService(any(), capture(serviceConnection), any<Int>()) } returns false
+            val manager = createManager()
+
+            val connecting = launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+
+            assertTrue(connecting.isCompleted)
+            assertFalse(manager.isConnectionInProgress())
+            coVerify(exactly = 0) { service.startVpn(any()) }
+            verify { context.unbindService(serviceConnection.captured) }
+            verify { context.stopService(any()) }
+
+            every { context.bindService(any(), capture(serviceConnection), any<Int>()) } returns true
+            launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            bindService()
+
+            verify(exactly = 2) { context.bindService(any(), any(), any<Int>()) }
+            coVerify { service.startVpn(EXCLUDED_APPS) }
+        }
+
+    @Test
     fun `connect - Automatic protocol skips the endpoint check`() =
         runTest(UnconfinedTestDispatcher()) {
             coEvery { settingsPrefs.getSelectedProtocolNow() } returns VpnProtocols.Automatic
@@ -245,6 +304,7 @@ internal class ConnectionManagerImplTest {
 
             assertFalse(manager.isConnectionInProgress())
             verify(exactly = 0) { context.bindService(any(), any(), any<Int>()) }
+            assertNoServerStateSaved()
         }
 
     @Test
@@ -259,6 +319,7 @@ internal class ConnectionManagerImplTest {
 
             assertFalse(manager.isConnectionInProgress())
             verify(exactly = 0) { context.bindService(any(), any(), any<Int>()) }
+            assertNoServerStateSaved()
         }
 
     @Test
@@ -446,6 +507,12 @@ internal class ConnectionManagerImplTest {
             coVerify(exactly = 0) { refreshVpnServers(any(), any(), any()) }
             coVerify { service.startVpn(EXCLUDED_APPS) }
         }
+
+    private fun assertNoServerStateSaved() {
+        verify(exactly = 0) { connectionInfo.updateInfo(any(), any(), any()) }
+        coVerify(exactly = 0) { connectionPrefs.setSelectedVpnServer(any()) }
+        coVerify(exactly = 0) { connectionPrefs.addToQuickConnect(any(), any()) }
+    }
 
     private fun server(
         key: String = SERVER_KEY,
