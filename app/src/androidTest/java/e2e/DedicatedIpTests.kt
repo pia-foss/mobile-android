@@ -12,8 +12,7 @@ class DedicatedIpTests {
     fun acceptValidToken() =
         uiAutomator {
             login()
-            openSideMenu()
-            onElement { viewIdResourceName == SideMenu.DEDICATED_IP }.click()
+            openDedicatedIpWithoutActiveDip()
             onElement { viewIdResourceName == Dip.FIELD }.text = TestCredentials.dipToken
             onElement { viewIdResourceName == Dip.ACTIVATE_BUTTON }.click()
 
@@ -26,14 +25,14 @@ class DedicatedIpTests {
             assertTrue(
                 device.wait(Until.gone(By.res(Dip.FIELD)), TIMEOUT),
             )
+            removeDipIfActive()
         }
 
     @Test
     fun rejectInvalidDip() =
         uiAutomator {
             login()
-            openSideMenu()
-            onElement { viewIdResourceName == SideMenu.DEDICATED_IP }.click()
+            openDedicatedIpWithoutActiveDip()
             device.wait(Until.hasObject(By.res(Dip.FIELD)), TIMEOUT)
             onElement { viewIdResourceName == Dip.FIELD }.text = INVALID
             onElement { viewIdResourceName == Dip.ACTIVATE_BUTTON }.click()

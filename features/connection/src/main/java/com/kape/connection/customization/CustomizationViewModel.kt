@@ -2,7 +2,7 @@ package com.kape.connection.customization
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.kape.connection.domain.usecase.ObserveScreenElementsUseCase
+import com.kape.connection.domain.usecase.GetCustomizationElementsUseCase
 import com.kape.contracts.Router
 import com.kape.customization.data.Element
 import com.kape.localprefs.api.CustomizationStore
@@ -10,13 +10,12 @@ import com.kape.localprefs.data.customization.ScreenElement
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 
 @KoinViewModel
 class CustomizationViewModel(
-    observeScreenElements: ObserveScreenElementsUseCase,
+    getCustomizationElements: GetCustomizationElementsUseCase,
     private val customizationPrefs: CustomizationStore,
     private val router: Router,
 ) : ViewModel() {
@@ -24,7 +23,7 @@ class CustomizationViewModel(
     val items: StateFlow<List<ScreenElement>> = _items.asStateFlow()
 
     init {
-        viewModelScope.launch { _items.value = observeScreenElements().first().customization }
+        viewModelScope.launch { _items.value = getCustomizationElements() }
     }
 
     fun onMove(

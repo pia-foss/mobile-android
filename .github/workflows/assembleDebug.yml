@@ -244,9 +244,8 @@ jobs:
 
   # Populates the AVD snapshot cache with no secrets in the job environment at all (no
   # PIA_VALID_*), so a compromised reactivecircus/android-emulator-runner
-  # invocation while creating the snapshot has nothing to exfiltrate. Runs once, ahead of the
-  # matrix below, instead of racing a cache-miss snapshot build inside every credentialed
-  # matrix job.
+  # invocation while creating the snapshot has nothing to exfiltrate. Runs ahead of the
+  # e2e job below, instead of building the snapshot on a cache miss inside that credentialed job.
   warm-avd-cache:
     name: Warm AVD snapshot cache
     needs: [ktlintCheck, verifyDependencyMetadata]
@@ -263,9 +262,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Shared across all matrix legs (same api-level/arch/profile) so the created AVD (system
+      # Shared with smoke-tests.yml (same api-level/arch/profile) so the created AVD (system
       # image, userdata partitions, config) is reused by every job in this and later runs,
-      # instead of every leg re-extracting/creating it from scratch.
+      # instead of every job re-extracting/creating it from scratch.
       #
       # Deliberately does NOT cache/restore a GPU quick-boot snapshot (-no-snapshot-save here,
       # -no-snapshot-load in e2e-testing below): "Failed to find ColorBuffer: N" is the software
@@ -301,7 +300,7 @@ jobs:
           script: echo "Generated AVD for caching."
 
   e2e-testing:
-    name: Run end to end instrumentation tests (${{ matrix.test-class }})
+    name: Run end to end instrumentation tests
     needs: [ktlintCheck, verifyDependencyMetadata, warm-avd-cache]
     if: |
       always() &&
@@ -309,20 +308,16 @@ jobs:
       (needs.verifyDependencyMetadata.result == 'success' || needs.verifyDependencyMetadata.result == 'skipped') &&
       needs.warm-avd-cache.result == 'success'
     runs-on: ubuntu-latest
-    # All runs share one PIA test account, which the API throttles; this caps the e2e legs running across all branches at one per test class.
+    # All runs share one PIA test account, which the API throttles; this group (shared with
+    # smoke-tests.yml) runs one e2e job at a time across all branches.
     concurrency:
-      group: e2e-${{ matrix.test-class }}
+      group: e2e
       cancel-in-progress: false
-    strategy:
-      fail-fast: false
-      matrix:
-        test-class:
-          # Essential subset only; the full suite runs manually via smoke-tests.yml.
-          - DedicatedIpTests
-          - E2ETests
-          - LoginTests
-          - LogoutTests
-          - ProtocolTests
+    # Essential subset only; the full suite runs manually via smoke-tests.yml. One emulator for
+    # every class, so the login carries over and the suite logs in once. The classes that log out run last.
+    env:
+      TEST_CLASSES: >-
+        e2e.DedicatedIpTests,e2e.E2ETests,e2e.ProtocolTests,e2e.LogoutTests,e2e.LoginTests
     steps:
       - name: Checkout the code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -344,8 +339,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       # Populated by the warm-avd-cache job above, so this should always be a cache hit; kept
-      # here (rather than in warm-avd-cache) because the cache must be restored into each
-      # matrix leg's own runner filesystem. Must match the key there exactly.
+      # here (rather than in warm-avd-cache) because the cache must be restored into this
+      # job's own runner filesystem. Must match the key there exactly.
       - name: AVD cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: avd-cache
@@ -384,12 +379,12 @@ jobs:
             adb shell settings put global window_animation_scale 0
             adb shell settings put global transition_animation_scale 0
             adb shell settings put global animator_duration_scale 0
-            PIA_VALID_USERNAME="${{ secrets.PIA_VALID_USERNAME }}" PIA_VALID_PASSWORD="${{ secrets.PIA_VALID_PASSWORD }}" PIA_VALID_DIP_TOKEN="${{ secrets.PIA_VALID_DIP_TOKEN }}" ./gradlew :app:connectedNoinappDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=e2e.${{ matrix.test-class }}
+            PIA_VALID_USERNAME="${{ secrets.PIA_VALID_USERNAME }}" PIA_VALID_PASSWORD="${{ secrets.PIA_VALID_PASSWORD }}" PIA_VALID_DIP_TOKEN="${{ secrets.PIA_VALID_DIP_TOKEN }}" ./gradlew :app:connectedNoinappDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class="$TEST_CLASSES"
 
       - name: Upload E2E report
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: e2e-report-${{ matrix.test-class }}
+          name: e2e-report
           path: ${{ github.workspace }}/app/build/reports/androidTests/connected/debug/flavors/noinapp/*
           overwrite: true

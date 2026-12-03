@@ -30,7 +30,8 @@ class HelpSettingsTests {
             login()
             navigateToHelpScreen()
 
-            assertInteractableAndClick(Help.IMPROVE_PIA_TOGGLE)
+            assertTrue(onElement { viewIdResourceName == Help.IMPROVE_PIA_TOGGLE }.isEnabled)
+            setToggle(Help.IMPROVE_PIA_TOGGLE, true)
             assertInteractableAndClick(Help.VIEW_SHARED_DATA)
             assertNotNull(
                 device.wait(Until.hasObject(By.textContains("Connection Stats")), TIMEOUT),

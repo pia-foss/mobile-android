@@ -36,18 +36,23 @@ class E2ETests {
             assertConnected()
 
             enableAutomation()
-            setNetworkRuleBehavior(Automation.WIFI_RULE_CARD, BehaviorDialog.CONNECT_OPTION)
-            setNetworkRuleBehavior(Automation.MOBILE_DATA_RULE_CARD, BehaviorDialog.DISCONNECT_OPTION)
-            returnToConnectionScreen()
-
             try {
-                device.executeShellCommand("svc wifi disable")
-                assertDisconnected(NETWORK_TRANSITION_TIMEOUT)
-            } finally {
-                device.executeShellCommand("svc wifi enable")
-            }
+                setNetworkRuleBehavior(Automation.WIFI_RULE_CARD, BehaviorDialog.CONNECT_OPTION)
+                setNetworkRuleBehavior(Automation.MOBILE_DATA_RULE_CARD, BehaviorDialog.DISCONNECT_OPTION)
+                returnToConnectionScreen()
 
-            assertConnected(NETWORK_TRANSITION_TIMEOUT)
+                try {
+                    device.executeShellCommand("svc wifi disable")
+                    assertDisconnected(NETWORK_TRANSITION_TIMEOUT)
+                } finally {
+                    device.executeShellCommand("svc wifi enable")
+                }
+
+                assertConnected(NETWORK_TRANSITION_TIMEOUT)
+            } finally {
+                // Left on, automation would connect the VPN in the tests that follow.
+                disableAutomation()
+            }
         }
 
     @Test
@@ -56,6 +61,8 @@ class E2ETests {
             login()
             enableConnectionInfoTile()
             selectProtocol(Protocols.OPEN_VPN_BUTTON)
+            selectTransport(Protocols.UDP_BUTTON)
+            selectDataEncryption(Protocols.AES_128_GCM_BUTTON)
 
             scrollToConnectionInfoTile()
             onElement(timeoutMs = SETTINGS_PROPAGATION_TIMEOUT) {
@@ -129,7 +136,7 @@ class E2ETests {
             )
             returnToConnectionScreen()
 
-            toggleGeoLocatedServers()
+            setGeoLocatedServers(false)
 
             onElement { viewIdResourceName == Main.LOCATION_PICKER }.click()
             searchRegion(RegionSelection.GEO_REGION)
@@ -138,7 +145,7 @@ class E2ETests {
             )
             returnToConnectionScreen()
 
-            toggleGeoLocatedServers()
+            setGeoLocatedServers(true)
 
             onElement { viewIdResourceName == Main.LOCATION_PICKER }.click()
             searchRegion(RegionSelection.GEO_REGION)

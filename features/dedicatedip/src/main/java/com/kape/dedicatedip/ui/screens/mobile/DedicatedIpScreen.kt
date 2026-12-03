@@ -397,6 +397,7 @@ fun DeleteDipDialog(
     onCancelClicked: () -> Unit,
 ) {
     AlertDialog(
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
         onDismissRequest = {
             showDialog.value = false
         },
