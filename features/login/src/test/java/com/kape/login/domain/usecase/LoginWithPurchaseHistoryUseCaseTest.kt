@@ -6,11 +6,10 @@ import com.kape.account.domain.usecase.LoginWithPurchaseHistoryUseCase
 import com.kape.account.domain.usecase.LoginWithReceiptUseCase
 import com.kape.account.domain.usecase.ReceiptLoginProgress
 import com.kape.contracts.PurchaseHistoryState
-import com.kape.contracts.StorePurchaseHistory
 import com.kape.data.Connection
 import com.kape.login.FakeAuthentication
 import com.kape.login.FakePermissions
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.kape.login.FakePurchaseHistory
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -57,18 +56,4 @@ internal class LoginWithPurchaseHistoryUseCaseTest {
 
             assertEquals(listOf(ReceiptLoginProgress.NoPurchase), useCase("com.kape.vpn").take(1).toList())
         }
-}
-
-private class FakePurchaseHistory : StorePurchaseHistory {
-    override val state = MutableStateFlow<PurchaseHistoryState>(PurchaseHistoryState.Default)
-    var onRequest: () -> PurchaseHistoryState = { PurchaseHistoryState.Default }
-    var successesReported = 0
-
-    override fun request() {
-        state.value = onRequest()
-    }
-
-    override suspend fun onReceiptLoginSucceeded() {
-        successesReported++
-    }
 }

@@ -101,13 +101,14 @@ class DipViewModel(
     fun getDipSupportedCountries() =
         viewModelScope.launch {
             val countries = store.supportedCountries()
-            if (countries.isNullOrEmpty()) {
+            // The API doesn't promise every country has a region, and the default selection needs one.
+            val first = countries?.firstOrNull { it.regions.isNotEmpty() }
+            if (first == null) {
                 showSupportedCountriesDialog.value = false
                 showFetchingNeededInformationError.value = true
                 return@launch
             }
             supportedDipCountriesList.value = countries
-            val first = countries.first()
             selectDipCountry(
                 signupState.selectedCountryNow()
                     ?: DedicatedIpSelectedCountry(
