@@ -11,8 +11,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -22,7 +24,7 @@ import org.junit.jupiter.api.Test
 internal class MockLocationViewModelTest {
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
     }
 
     @AfterEach
@@ -31,25 +33,27 @@ internal class MockLocationViewModelTest {
     }
 
     @Test
-    fun `picking PIA as the mock location app turns mock location on, then goes back`() {
-        val prefs =
-            mockk<SettingsStore> {
-                every { isMockLocationEnabled } returns MutableStateFlow(false)
-                coEvery { setMockLocationEnabled(any()) } returns Unit
+    fun `picking PIA as the mock location app turns mock location on, then goes back`() =
+        runTest {
+            val prefs =
+                mockk<SettingsStore> {
+                    every { isMockLocationEnabled } returns MutableStateFlow(false)
+                    coEvery { setMockLocationEnabled(any()) } returns Unit
+                }
+            val router = mockk<Router> { justRun { navigateBack() } }
+            val viewModel =
+                MockLocationViewModel(
+                    prefs = prefs,
+                    mockLocationManager = mockk<MockLocationManager> { every { mockLocationAppSelected } returns MutableStateFlow(false) },
+                    router = router,
+                )
+
+            viewModel.onMockLocationAppSelected()
+            runCurrent()
+
+            coVerifyOrder {
+                prefs.setMockLocationEnabled(true)
+                router.navigateBack()
             }
-        val router = mockk<Router> { justRun { navigateBack() } }
-        val viewModel =
-            MockLocationViewModel(
-                prefs = prefs,
-                mockLocationManager = mockk<MockLocationManager> { every { mockLocationAppSelected } returns MutableStateFlow(false) },
-                router = router,
-            )
-
-        viewModel.onMockLocationAppSelected()
-
-        coVerifyOrder {
-            prefs.setMockLocationEnabled(true)
-            router.navigateBack()
         }
-    }
 }

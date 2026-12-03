@@ -10,8 +10,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -30,7 +32,7 @@ internal class AppListViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
         val installedApps =
             mockk<InstalledAppsSource> {
                 coEvery { load() } returns labels.keys.toList()
@@ -56,12 +58,16 @@ internal class AppListViewModelTest {
     fun `search filters installed apps by label, ignoring case, and clearing it shows them all again`() =
         runTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.appList.collect {} }
+            assertEquals(emptyList<ApplicationInfo>(), viewModel.appList.value)
+            runCurrent()
             assertEquals(listOf(maps, mail, camera), viewModel.appList.value)
 
             viewModel.filterAppsByName("MA")
+            runCurrent()
             assertEquals(listOf(maps, mail), viewModel.appList.value)
 
             viewModel.filterAppsByName("")
+            runCurrent()
             assertEquals(listOf(maps, mail, camera), viewModel.appList.value)
         }
 }

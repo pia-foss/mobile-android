@@ -13,8 +13,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -30,7 +33,7 @@ internal class TvWelcomeViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
     }
 
     @AfterEach
@@ -39,28 +42,33 @@ internal class TvWelcomeViewModelTest {
     }
 
     @Test
-    fun `hides the subscribe button until billing is ready`() {
-        val viewModel = TvWelcomeViewModel(router, billing)
+    fun `hides the subscribe button until billing is ready`() =
+        runTest {
+            val viewModel = TvWelcomeViewModel(router, billing)
 
-        viewModel.checkBillingAvailability(Activity())
-        billing.available = true
+            viewModel.checkBillingAvailability(Activity())
+            billing.available = true
+            runCurrent()
 
-        assertFalse(viewModel.shouldShowSubscribeButton.value)
+            assertFalse(viewModel.shouldShowSubscribeButton.value)
 
-        billing.ready.complete(Unit)
+            billing.ready.complete(Unit)
+            runCurrent()
 
-        assertTrue(viewModel.shouldShowSubscribeButton.value)
-    }
+            assertTrue(viewModel.shouldShowSubscribeButton.value)
+        }
 
     @Test
-    fun `keeps the subscribe button hidden when the store has no billing`() {
-        val viewModel = TvWelcomeViewModel(router, billing)
+    fun `keeps the subscribe button hidden when the store has no billing`() =
+        runTest {
+            val viewModel = TvWelcomeViewModel(router, billing)
 
-        viewModel.checkBillingAvailability(Activity())
-        billing.ready.complete(Unit)
+            viewModel.checkBillingAvailability(Activity())
+            billing.ready.complete(Unit)
+            advanceUntilIdle()
 
-        assertFalse(viewModel.shouldShowSubscribeButton.value)
-    }
+            assertFalse(viewModel.shouldShowSubscribeButton.value)
+        }
 
     @Test
     fun `shows the subscribe button straight away when billing is already available`() {

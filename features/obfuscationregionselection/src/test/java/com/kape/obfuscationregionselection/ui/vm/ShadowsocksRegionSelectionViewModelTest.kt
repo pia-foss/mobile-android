@@ -19,12 +19,15 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -45,7 +48,7 @@ internal class ShadowsocksRegionSelectionViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
         viewModel =
             ShadowsocksRegionSelectionViewModel(
                 ObserveShadowsocksServersUseCase(repository),
@@ -76,6 +79,7 @@ internal class ShadowsocksRegionSelectionViewModelTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
             favorites.value = listOf("Paris")
+            runCurrent()
 
             assertEquals(listOf("[favorites]", "Paris*", "[all]", "Berlin"), rows())
         }
@@ -86,26 +90,35 @@ internal class ShadowsocksRegionSelectionViewModelTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
             viewModel.search("par")
+            runCurrent()
 
             assertEquals(listOf("Paris"), rows())
         }
 
     @Test
-    fun `picking a region saves it before closing the screen`() {
-        viewModel.onRegionClicked(paris)
+    fun `picking a region saves it before closing the screen`() =
+        runTest {
+            var selectedWhenClosed: ShadowsocksServer? = null
+            every { router.navigateBack() } answers { selectedWhenClosed = repository.selected }
 
-        assertEquals(paris, repository.selected)
-        verify(exactly = 1) { router.navigateBack() }
-    }
+            viewModel.onRegionClicked(paris)
+            assertNull(repository.selected)
+            runCurrent()
+
+            assertEquals(paris, selectedWhenClosed)
+            verify(exactly = 1) { router.navigateBack() }
+        }
 
     @Test
-    fun `the favorite toggle adds a region that isn't a favorite`() {
-        every { prefs.isFavorite("Paris") } returns flowOf(false)
+    fun `the favorite toggle adds a region that isn't a favorite`() =
+        runTest {
+            every { prefs.isFavorite("Paris") } returns flowOf(false)
 
-        viewModel.onFavoriteClicked(paris)
+            viewModel.onFavoriteClicked(paris)
+            runCurrent()
 
-        coVerify { prefs.addToFavorites("Paris") }
-    }
+            coVerify { prefs.addToFavorites("Paris") }
+        }
 }
 
 private fun server(region: String) = ShadowsocksServer(region = region, host = "$region.host", port = 443, key = "key", cipher = "aes")

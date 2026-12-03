@@ -27,9 +27,11 @@ import com.kape.vpnconnect.domain.ConnectionProblemDetector
 import com.kape.vpnconnect.platformsdk.PiaService
 import com.kape.vpnconnect.utils.NotificationHandler
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
@@ -50,22 +52,22 @@ import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class ConnectionManagerImplTest {
-    private val context: Context = mockk(relaxed = true)
-    private val connectionSource: ConnectionDataSource = mockk(relaxed = true)
-    private val connectionInfo: ConnectionInfoProviderImpl = mockk(relaxed = true)
-    private val problemDetector: ConnectionProblemDetector = mockk(relaxed = true)
-    private val connectionPrefs: ConnectionPrefs = mockk(relaxed = true)
-    private val settingsPrefs: SettingsPrefs = mockk(relaxed = true)
+    private val context: Context = mockk()
+    private val connectionSource: ConnectionDataSource = mockk()
+    private val connectionInfo: ConnectionInfoProviderImpl = mockk()
+    private val problemDetector: ConnectionProblemDetector = mockk()
+    private val connectionPrefs: ConnectionPrefs = mockk()
+    private val settingsPrefs: SettingsPrefs = mockk()
     private val shadowsocksRegionPrefs: ShadowsocksRegionPrefs = mockk()
     private val startObfuscator: StartObfuscatorProcess = mockk()
     private val stopObfuscator: StopObfuscatorProcess = mockk()
-    private val portForwarding: PortForwardingManager = mockk(relaxed = true)
+    private val portForwarding: PortForwardingManager = mockk()
     private val isUserLoggedIn = FakeIsUserLoggedInUseCase()
     private val isDefaultVpnServerList: ObserveIsDefaultVpnServerListUseCase = mockk()
-    private val refreshVpnServers: RefreshVpnServersUseCase = mockk(relaxed = true)
+    private val refreshVpnServers: RefreshVpnServersUseCase = mockk()
     private val getOptimalVpnServer: GetOptimalVpnServerUseCase = mockk()
 
-    private val service: PiaService = mockk(relaxed = true)
+    private val service: PiaService = mockk()
     private val serviceStatus = MutableStateFlow(KapeVPNConnectionStatus.Disconnected)
     private val serviceTunnelError = MutableStateFlow<KapeVpnTunnelError?>(null)
     private val binder: PiaService.LocalBinder = mockk { every { getService() } returns service }
@@ -75,8 +77,26 @@ internal class ConnectionManagerImplTest {
 
     @BeforeEach
     fun setUp() {
+        // Strict mocks: only the side effects the manager is expected to cause are stubbed, so any other call fails.
         every { context.getString(any()) } returns ""
         every { context.bindService(any(), capture(serviceConnection), any<Int>()) } returns true
+        justRun { context.unbindService(any()) }
+        every { context.startService(any()) } returns null
+        every { context.stopService(any()) } returns true
+        justRun { connectionSource.stopPortForwarding() }
+        justRun { connectionInfo.updateInfo(any(), any(), any()) }
+        justRun { connectionInfo.resetConnectionInfo() }
+        justRun { problemDetector.onProtocolNotAvailable() }
+        justRun { problemDetector.onUserInitiatedDisconnect() }
+        coJustRun { connectionPrefs.setSelectedVpnServer(any()) }
+        coJustRun { connectionPrefs.addToQuickConnect(any(), any()) }
+        coJustRun { connectionPrefs.setDisconnectedByUser(any()) }
+        coEvery { connectionPrefs.isDisconnectedByUserNow() } returns false
+        coEvery { settingsPrefs.isAutomationEnabledNow() } returns false
+        justRun { portForwarding.clearBindPort() }
+        coJustRun { refreshVpnServers(any(), any(), any()) }
+        coJustRun { service.startVpn(any()) }
+        coJustRun { service.stopSessionController(any()) }
         every { service.connectionStatus } returns serviceStatus
         every { service.lastTunnelError } returns serviceTunnelError
         coEvery { settingsPrefs.getSelectedProtocolNow() } returns VpnProtocols.WireGuard
@@ -87,7 +107,15 @@ internal class ConnectionManagerImplTest {
     }
 
     private fun TestScope.createManager(): ConnectionManagerImpl {
-        statusTracker = VpnStatusTracker(context, mockk<NotificationHandler>(relaxed = true), backgroundScope)
+        statusTracker =
+            VpnStatusTracker(
+                context,
+                mockk<NotificationHandler> {
+                    justRun { update(any()) }
+                    justRun { cancel() }
+                },
+                backgroundScope,
+            )
         return ConnectionManagerImpl(
             context = context,
             connectionSource = connectionSource,

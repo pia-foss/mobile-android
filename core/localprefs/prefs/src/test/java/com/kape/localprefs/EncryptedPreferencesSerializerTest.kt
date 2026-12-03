@@ -64,6 +64,28 @@ internal class EncryptedPreferencesSerializerTest {
     }
 
     @Test
+    fun `keystore unavailable - the latest write is read back, including removals`() {
+        keystoreAvailable = false
+        write(PREFS)
+        assertEquals(PREFS, read(ByteArray(0)))
+
+        write(emptyPreferences())
+
+        assertEquals(emptyPreferences(), read(ByteArray(0)))
+    }
+
+    @Test
+    fun `keystore that recovers - persists the changes made while it was unavailable`() {
+        keystoreAvailable = false
+        write(PREFS)
+        keystoreAvailable = true
+
+        val stored = write(read(ByteArray(0)))
+
+        assertEquals(PREFS, read(stored, serializer()))
+    }
+
+    @Test
     fun `keystore that recovers - is retried and encrypts again`() {
         keystoreAvailable = false
         write(PREFS)

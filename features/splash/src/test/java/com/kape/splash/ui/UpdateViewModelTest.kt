@@ -7,8 +7,10 @@ import com.kape.splash.domain.AppUpdateRepository
 import com.kape.splash.domain.usecase.GetUpdateUrlUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -27,7 +29,7 @@ internal class UpdateViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
     }
 
     @AfterEach
@@ -36,29 +38,35 @@ internal class UpdateViewModelTest {
     }
 
     @Test
-    fun `disconnects a connected VPN before opening the update page`() {
-        vpn.connected = true
+    fun `disconnects a connected VPN before opening the update page`() =
+        runTest {
+            vpn.connected = true
 
-        viewModel.onUpdateClicked { events += "open $it" }
+            viewModel.onUpdateClicked { events += "open $it" }
+            advanceUntilIdle()
 
-        assertEquals(listOf("disconnect", "open https://example.com/latest.apk"), events)
-    }
-
-    @Test
-    fun `disconnects a VPN that is still connecting`() {
-        vpn.connecting = true
-
-        viewModel.onUpdateClicked { events += "open $it" }
-
-        assertEquals(listOf("disconnect", "open https://example.com/latest.apk"), events)
-    }
+            assertEquals(listOf("disconnect", "open https://example.com/latest.apk"), events)
+        }
 
     @Test
-    fun `opens the update page without disconnecting when the VPN is off`() {
-        viewModel.onUpdateClicked { events += "open $it" }
+    fun `disconnects a VPN that is still connecting`() =
+        runTest {
+            vpn.connecting = true
 
-        assertEquals(listOf("open https://example.com/latest.apk"), events)
-    }
+            viewModel.onUpdateClicked { events += "open $it" }
+            advanceUntilIdle()
+
+            assertEquals(listOf("disconnect", "open https://example.com/latest.apk"), events)
+        }
+
+    @Test
+    fun `opens the update page without disconnecting when the VPN is off`() =
+        runTest {
+            viewModel.onUpdateClicked { events += "open $it" }
+            advanceUntilIdle()
+
+            assertEquals(listOf("open https://example.com/latest.apk"), events)
+        }
 }
 
 private class FakeVpn(

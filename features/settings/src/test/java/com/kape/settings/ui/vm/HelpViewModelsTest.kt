@@ -14,8 +14,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -45,7 +47,7 @@ internal class HelpViewModelsTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
     }
 
     @AfterEach
@@ -54,24 +56,29 @@ internal class HelpViewModelsTest {
     }
 
     @Test
-    fun `sending logs exposes the report id until it is reset`() {
-        coEvery { sendDebugReport() } returns "ABC123"
+    fun `sending logs exposes the report id until it is reset`() =
+        runTest {
+            coEvery { sendDebugReport() } returns "ABC123"
 
-        helpViewModel.sendLogs()
-        assertEquals("ABC123", helpViewModel.requestId.value)
+            helpViewModel.sendLogs()
+            assertNull(helpViewModel.requestId.value)
+            runCurrent()
+            assertEquals("ABC123", helpViewModel.requestId.value)
 
-        helpViewModel.resetRequestId()
-        assertNull(helpViewModel.requestId.value)
-    }
+            helpViewModel.resetRequestId()
+            assertNull(helpViewModel.requestId.value)
+        }
 
     @Test
-    fun `a failed report still finishes, with an empty id`() {
-        coEvery { sendDebugReport() } returns null
+    fun `a failed report still finishes, with an empty id`() =
+        runTest {
+            coEvery { sendDebugReport() } returns null
 
-        helpViewModel.sendLogs()
+            helpViewModel.sendLogs()
+            runCurrent()
 
-        assertEquals("", helpViewModel.requestId.value)
-    }
+            assertEquals("", helpViewModel.requestId.value)
+        }
 
     @Test
     fun `app version shows the name and the code`() {
@@ -79,14 +86,19 @@ internal class HelpViewModelsTest {
     }
 
     @Test
-    fun `debug logs are loaded, and clearing them deletes the stored logs and empties the list`() {
-        val cleaner = mockk<DebugLogCleaner> { coEvery { clearDebugLogs() } returns Unit }
-        val viewModel = DebugLogsViewModel(mockk<GetLogsUseCase> { coEvery { getDebugLogs() } returns listOf("a", "b") }, cleaner)
-        assertEquals(listOf("a", "b"), viewModel.debugLogs.value)
+    fun `debug logs are loaded, and clearing them deletes the stored logs and empties the list`() =
+        runTest {
+            val cleaner = mockk<DebugLogCleaner> { coEvery { clearDebugLogs() } returns Unit }
+            val viewModel = DebugLogsViewModel(mockk<GetLogsUseCase> { coEvery { getDebugLogs() } returns listOf("a", "b") }, cleaner)
+            assertEquals(emptyList<String>(), viewModel.debugLogs.value)
+            runCurrent()
+            assertEquals(listOf("a", "b"), viewModel.debugLogs.value)
 
-        viewModel.clearDebugLogs()
+            viewModel.clearDebugLogs()
+            coVerify(exactly = 0) { cleaner.clearDebugLogs() }
+            runCurrent()
 
-        coVerify(exactly = 1) { cleaner.clearDebugLogs() }
-        assertEquals(emptyList<String>(), viewModel.debugLogs.value)
-    }
+            coVerify(exactly = 1) { cleaner.clearDebugLogs() }
+            assertEquals(emptyList<String>(), viewModel.debugLogs.value)
+        }
 }

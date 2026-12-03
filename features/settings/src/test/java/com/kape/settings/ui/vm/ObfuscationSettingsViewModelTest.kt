@@ -11,8 +11,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -30,7 +32,7 @@ internal class ObfuscationSettingsViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
         val prefs =
             mockk<SettingsStore> {
                 every { isExternalProxyAppEnabled } returns proxyEnabled
@@ -62,12 +64,16 @@ internal class ObfuscationSettingsViewModelTest {
     fun `a proxy app over UDP asks to switch to TCP, and stops asking once on TCP`() =
         runTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.showExternalProxyTcpPrompt.collect {} }
+            runCurrent()
             assertFalse(viewModel.showExternalProxyTcpPrompt.value)
 
             proxyEnabled.value = true
+            assertFalse(viewModel.showExternalProxyTcpPrompt.value)
+            runCurrent()
             assertTrue(viewModel.showExternalProxyTcpPrompt.value)
 
             openVpn.value = OpenVpnSettings(transport = Transport.TCP)
+            runCurrent()
             assertFalse(viewModel.showExternalProxyTcpPrompt.value)
         }
 
