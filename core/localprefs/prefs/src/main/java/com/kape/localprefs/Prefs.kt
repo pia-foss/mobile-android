@@ -30,7 +30,7 @@ open class Prefs(
             scope = scope,
         )
 
-    suspend fun clear() {
+    open suspend fun clear() {
         dataStore.edit { it.clear() }
     }
 

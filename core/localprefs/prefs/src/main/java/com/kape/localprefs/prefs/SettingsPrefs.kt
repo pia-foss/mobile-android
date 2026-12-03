@@ -226,6 +226,14 @@ class SettingsPrefs(
 
     override suspend fun getSelectedProtocolNow(): VpnProtocols = getSelectedProtocol().first()
 
+    // Keeps the pin so the legacy WireGuard backfill can't run on the next start and the user is back on the default.
+    override suspend fun clear() {
+        dataStore.edit {
+            it.clear()
+            it[PROTOCOL_DEFAULT_PINNED] = true
+        }
+    }
+
     override suspend fun getOpenVpnSettingsNow(): OpenVpnSettings = getOpenVpnSettings().first()
 
     override suspend fun getWireGuardSettingsNow(): WireGuardSettings = getWireGuardSettings().first()
