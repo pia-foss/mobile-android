@@ -15,8 +15,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -31,7 +33,7 @@ internal class MainViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
     }
 
     @AfterEach
@@ -48,33 +50,41 @@ internal class MainViewModelTest {
         )
 
     @Test
-    fun `starts automation once when the app opens`() {
-        viewModel(automationEnabled = true)
+    fun `starts automation once when the app opens`() =
+        runTest {
+            viewModel(automationEnabled = true)
+            advanceUntilIdle()
 
-        assertEquals(1, automationStarts)
-    }
-
-    @Test
-    fun `records the shortcut that opened the app`() {
-        viewModel().onIntent(ShortcutAction.Connect.intentAction, data = null)
-
-        assertEquals(listOf(ShortcutAction.Connect), recordedShortcuts)
-    }
+            assertEquals(1, automationStarts)
+        }
 
     @Test
-    fun `logs in with a login link and moves on`() {
-        viewModel().onIntent(action = "android.intent.action.VIEW", data = "piavpn:login?token=abc")
+    fun `records the shortcut that opened the app`() =
+        runTest {
+            viewModel().onIntent(ShortcutAction.Connect.intentAction, data = null)
+            advanceUntilIdle()
 
-        assertEquals(listOf<ComposeDestination>(Connection), router.destinations)
-    }
+            assertEquals(listOf(ShortcutAction.Connect), recordedShortcuts)
+        }
 
     @Test
-    fun `ignores a launcher intent`() {
-        viewModel().onIntent(action = "android.intent.action.MAIN", data = null)
+    fun `logs in with a login link and moves on`() =
+        runTest {
+            viewModel().onIntent(action = "android.intent.action.VIEW", data = "piavpn:login?token=abc")
+            advanceUntilIdle()
 
-        assertEquals(emptyList<ShortcutAction>(), recordedShortcuts)
-        assertEquals(emptyList<ComposeDestination>(), router.destinations)
-    }
+            assertEquals(listOf<ComposeDestination>(Connection), router.destinations)
+        }
+
+    @Test
+    fun `ignores a launcher intent`() =
+        runTest {
+            viewModel().onIntent(action = "android.intent.action.MAIN", data = null)
+            advanceUntilIdle()
+
+            assertEquals(emptyList<ShortcutAction>(), recordedShortcuts)
+            assertEquals(emptyList<ComposeDestination>(), router.destinations)
+        }
 }
 
 private class FakeRouter : Router {

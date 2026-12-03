@@ -7,6 +7,7 @@ import com.kape.customization.data.Element
 import com.kape.localprefs.api.CustomizationStore
 import com.kape.localprefs.data.customization.ScreenElement
 import io.mockk.coJustRun
+import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.justRun
@@ -14,8 +15,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -36,7 +39,7 @@ internal class CustomizationViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
         val observe = mockk<ObserveScreenElementsUseCase> { every { this@mockk() } returns flowOf(ScreenElements(elements, elements)) }
         viewModel = CustomizationViewModel(observe, prefs, router)
     }
@@ -47,30 +50,38 @@ internal class CustomizationViewModelTest {
     }
 
     @Test
-    fun `moving a tile reorders the list`() {
-        viewModel.onMove(fromIndex = 2, toIndex = 0)
+    fun `moving a tile reorders the list`() =
+        runTest {
+            runCurrent()
+            viewModel.onMove(fromIndex = 2, toIndex = 0)
 
-        assertEquals(listOf("traffic", "region", "quick"), viewModel.items.value.map { it.name })
-    }
-
-    @Test
-    fun `toggling hides and shows a tile`() {
-        viewModel.toggleVisibility(Element.QuickConnect)
-        assertEquals(false, viewModel.items.value[1].isVisible)
-
-        viewModel.toggleVisibility(Element.QuickConnect)
-        assertEquals(true, viewModel.items.value[1].isVisible)
-    }
-
-    @Test
-    fun `saving stores the edits, then closes the screen`() {
-        viewModel.onMove(fromIndex = 0, toIndex = 1)
-
-        viewModel.save()
-
-        coVerifyOrder {
-            prefs.setElements(listOf(elements[1], elements[0], elements[2]))
-            router.navigateBack()
+            assertEquals(listOf("traffic", "region", "quick"), viewModel.items.value.map { it.name })
         }
-    }
+
+    @Test
+    fun `toggling hides and shows a tile`() =
+        runTest {
+            runCurrent()
+            viewModel.toggleVisibility(Element.QuickConnect)
+            assertEquals(false, viewModel.items.value[1].isVisible)
+
+            viewModel.toggleVisibility(Element.QuickConnect)
+            assertEquals(true, viewModel.items.value[1].isVisible)
+        }
+
+    @Test
+    fun `saving stores the edits, then closes the screen`() =
+        runTest {
+            runCurrent()
+            viewModel.onMove(fromIndex = 0, toIndex = 1)
+
+            viewModel.save()
+            coVerify(exactly = 0) { router.navigateBack() }
+            runCurrent()
+
+            coVerifyOrder {
+                prefs.setElements(listOf(elements[1], elements[0], elements[2]))
+                router.navigateBack()
+            }
+        }
 }

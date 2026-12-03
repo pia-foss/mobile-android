@@ -29,8 +29,11 @@ class MockLocationViewModel(
 
     fun navigateToMockLocationSettings() = router.updateDestination(MockLocationSettings)
 
+    // Leaving the screen cancels viewModelScope, so the save has to finish before navigating back.
     fun onMockLocationAppSelected() {
-        toggleMockLocation(true)
-        router.navigateBack()
+        viewModelScope.launch {
+            prefs.setMockLocationEnabled(true)
+            router.navigateBack()
+        }
     }
 }

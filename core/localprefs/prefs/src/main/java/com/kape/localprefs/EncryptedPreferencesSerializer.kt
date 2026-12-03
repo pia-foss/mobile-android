@@ -25,6 +25,10 @@ internal class EncryptedPreferencesSerializer(
 
     private var cachedAead: Aead? = null
 
+    // DataStore edits start from readFrom, not its cache, so without a key the latest data must come back from here
+    // or every edit would start from empty and removals would be lost.
+    private var unsaved: Preferences? = null
+
     // Keystore failures can be transient, so a failed build is retried on the next read or write.
     private fun aead(): Aead? =
         cachedAead ?: try {
@@ -34,6 +38,7 @@ internal class EncryptedPreferencesSerializer(
         }
 
     override suspend fun readFrom(input: InputStream): Preferences {
+        unsaved?.let { return it }
         val bytes = input.readBytes()
         val aead = aead()
         if (bytes.isEmpty() || aead == null) return defaultValue
@@ -53,9 +58,11 @@ internal class EncryptedPreferencesSerializer(
         // bytes instead of wiping them. This session's changes then live only in memory.
         val aead =
             aead() ?: run {
+                unsaved = t
                 if (file.exists()) output.write(file.readBytes())
                 return
             }
+        unsaved = null
         val buffer = Buffer()
         PreferencesSerializer.writeTo(t, buffer)
         output.write(aead.encrypt(buffer.readByteArray(), null))

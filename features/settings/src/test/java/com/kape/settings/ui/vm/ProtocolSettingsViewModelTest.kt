@@ -23,9 +23,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -64,7 +66,7 @@ internal class ProtocolSettingsViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
         viewModel =
             ProtocolSettingsViewModel(
                 prefs = prefs,
@@ -86,67 +88,90 @@ internal class ProtocolSettingsViewModelTest {
     }
 
     @Test
-    fun `changing an OpenVPN setting saves it and offers to reconnect`() {
-        viewModel.setPort("53")
+    fun `changing an OpenVPN setting saves it and offers to reconnect`() =
+        runTest {
+            viewModel.setPort("53")
+            assertEquals("8080", openVpn.value.port)
+            runCurrent()
 
-        assertEquals("53", openVpn.value.port)
-        verify(exactly = 1) { reconnectPrompt.onSettingChanged() }
-    }
-
-    @Test
-    fun `re-selecting the current OpenVPN value does not offer to reconnect`() {
-        viewModel.setPort("8080")
-
-        verify(exactly = 0) { reconnectPrompt.onSettingChanged() }
-    }
+            assertEquals("53", openVpn.value.port)
+            verify(exactly = 1) { reconnectPrompt.onSettingChanged() }
+        }
 
     @Test
-    fun `toggling Amnezia offers to reconnect only when the value changes`() {
-        viewModel.setWireGuardEnableAmnezia(true)
-        viewModel.setWireGuardEnableAmnezia(true)
+    fun `re-selecting the current OpenVPN value does not offer to reconnect`() =
+        runTest {
+            viewModel.setPort("8080")
+            runCurrent()
 
-        assertTrue(wireGuard.value.useAmnezia)
-        verify(exactly = 1) { reconnectPrompt.onSettingChanged() }
-    }
-
-    @Test
-    fun `toggling automatic small packets offers to reconnect only when the value changes`() {
-        viewModel.setAutoEnableSmallPackets(false)
-        viewModel.setAutoEnableSmallPackets(true)
-
-        assertTrue(auto.value.useSmallPackets)
-        verify(exactly = 1) { reconnectPrompt.onSettingChanged() }
-    }
+            coVerify(exactly = 1) { prefs.setOpenVpnSettings(any()) }
+            verify(exactly = 0) { reconnectPrompt.onSettingChanged() }
+        }
 
     @Test
-    fun `transport change offers to reconnect only when the use case reports a change`() {
-        coEvery { setTransport(Transport.TCP) } returns true
-        coEvery { setTransport(Transport.UDP) } returns false
+    fun `toggling Amnezia offers to reconnect only when the value changes`() =
+        runTest {
+            viewModel.setWireGuardEnableAmnezia(true)
+            runCurrent()
+            viewModel.setWireGuardEnableAmnezia(true)
+            runCurrent()
 
-        viewModel.setTransport(Transport.UDP)
-        verify(exactly = 0) { reconnectPrompt.onSettingChanged() }
-
-        viewModel.setTransport(Transport.TCP)
-        verify(exactly = 1) { reconnectPrompt.onSettingChanged() }
-    }
+            assertTrue(wireGuard.value.useAmnezia)
+            verify(exactly = 1) { reconnectPrompt.onSettingChanged() }
+        }
 
     @Test
-    fun `selecting a protocol goes through the use case`() {
-        viewModel.selectProtocol(VpnProtocols.OpenVPN)
+    fun `toggling automatic small packets offers to reconnect only when the value changes`() =
+        runTest {
+            viewModel.setAutoEnableSmallPackets(false)
+            runCurrent()
+            verify(exactly = 0) { reconnectPrompt.onSettingChanged() }
 
-        coVerify { selectProtocol(VpnProtocols.OpenVPN) }
-    }
+            viewModel.setAutoEnableSmallPackets(true)
+            runCurrent()
+
+            assertTrue(auto.value.useSmallPackets)
+            verify(exactly = 1) { reconnectPrompt.onSettingChanged() }
+        }
+
+    @Test
+    fun `transport change offers to reconnect only when the use case reports a change`() =
+        runTest {
+            coEvery { setTransport(Transport.TCP) } returns true
+            coEvery { setTransport(Transport.UDP) } returns false
+
+            viewModel.setTransport(Transport.UDP)
+            runCurrent()
+            coVerify(exactly = 1) { setTransport(Transport.UDP) }
+            verify(exactly = 0) { reconnectPrompt.onSettingChanged() }
+
+            viewModel.setTransport(Transport.TCP)
+            runCurrent()
+            verify(exactly = 1) { reconnectPrompt.onSettingChanged() }
+        }
+
+    @Test
+    fun `selecting a protocol goes through the use case`() =
+        runTest {
+            viewModel.selectProtocol(VpnProtocols.OpenVPN)
+            runCurrent()
+
+            coVerify { selectProtocol(VpnProtocols.OpenVPN) }
+        }
 
     @Test
     fun `ports follow the selected transport, without duplicates`() =
         runTest {
             collect { viewModel.ports.collect {} }
+            runCurrent()
             assertEquals(mapOf(8080 to "8080", 53 to "53"), viewModel.ports.value)
 
             openVpn.value = openVpn.value.copy(transport = Transport.TCP)
+            runCurrent()
             assertEquals(mapOf(443 to "443", 80 to "80"), viewModel.ports.value)
 
             openVpn.value = openVpn.value.copy(transport = Transport.AUTO)
+            runCurrent()
             assertEquals(emptyMap<Int, String>(), viewModel.ports.value)
         }
 
@@ -157,13 +182,16 @@ internal class ProtocolSettingsViewModelTest {
             val tcp = ServerGroup.OPENVPN_TCP.openVpnApiKey()!!
             dedicatedIpPorts.value = listOf(mapOf(udp to listOf(1194, 8080), tcp to listOf(443)), mapOf(udp to listOf(8080, 53)))
             collect { viewModel.dipPorts.collect {} }
+            runCurrent()
 
             assertEquals(listOf(1194, 8080, 53), viewModel.dipPorts.value)
 
             openVpn.value = openVpn.value.copy(transport = Transport.TCP)
+            runCurrent()
             assertEquals(listOf(443), viewModel.dipPorts.value)
 
             openVpn.value = openVpn.value.copy(transport = Transport.AUTO)
+            runCurrent()
             assertEquals(emptyList<Int>(), viewModel.dipPorts.value)
         }
 

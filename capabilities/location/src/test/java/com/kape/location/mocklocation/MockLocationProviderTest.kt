@@ -3,6 +3,7 @@ package com.kape.location.mocklocation
 import android.content.Context
 import android.location.LocationManager
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.TestScope
@@ -16,14 +17,20 @@ import org.junit.jupiter.api.Test
 
 // Build.VERSION.SDK_INT is 0 in unit tests, so the pre-S provider list and addTestProvider overload are used.
 class MockLocationProviderTest {
-    private val locationManager: LocationManager = mockk(relaxed = true)
-    private val fusedLocationMocker: FusedLocationMocker = mockk(relaxed = true)
+    private val locationManager: LocationManager = mockk()
+    private val fusedLocationMocker: FusedLocationMocker = mockk()
     private val context: Context = mockk()
 
     @BeforeEach
     fun setUp() {
         every { context.getSystemService(LocationManager::class.java) } returns locationManager
         every { locationManager.allProviders } returns listOf(GPS, NETWORK, LocationManager.PASSIVE_PROVIDER)
+        justRun { locationManager.removeTestProvider(any()) }
+        justRun { locationManager.addTestProvider(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+        justRun { locationManager.setTestProviderEnabled(any(), any()) }
+        justRun { locationManager.setTestProviderLocation(any(), any()) }
+        justRun { fusedLocationMocker.setMockMode(any()) }
+        justRun { fusedLocationMocker.setMockLocation(any()) }
     }
 
     @Test

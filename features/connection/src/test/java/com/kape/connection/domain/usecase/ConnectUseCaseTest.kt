@@ -5,9 +5,11 @@ import com.kape.contracts.ConnectionManager
 import com.kape.contracts.SnoozeStatus
 import com.kape.regions.vpn.domain.usecase.GetOptimalVpnServerUseCase
 import io.mockk.coEvery
+import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.test.runCurrent
@@ -17,8 +19,14 @@ import org.junit.jupiter.api.Test
 
 internal class ConnectUseCaseTest {
     private val optimal = vpnServer("optimal")
-    private val connectionManager = mockk<ConnectionManager>(relaxed = true) { every { isConnectionInProgress() } returns false }
-    private val snooze = mockk<SnoozeStatus>(relaxed = true)
+
+    // disconnect() is left unstubbed, so a test that doesn't expect one fails if it happens.
+    private val connectionManager =
+        mockk<ConnectionManager> {
+            every { isConnectionInProgress() } returns false
+            coJustRun { connect(any(), any(), any(), any()) }
+        }
+    private val snooze = mockk<SnoozeStatus> { justRun { cancelSnooze() } }
     private val getOptimal = mockk<GetOptimalVpnServerUseCase> { coEvery { this@mockk() } returns optimal }
 
     @Test
@@ -49,6 +57,7 @@ internal class ConnectUseCaseTest {
     fun `a connection still in progress is stopped first`() =
         runTest {
             every { connectionManager.isConnectionInProgress() } returns true
+            coJustRun { connectionManager.disconnect() }
             val de = vpnServer("de")
 
             ConnectUseCase(connectionManager, snooze, getOptimal, backgroundScope)(de, onProtocolNotAvailable = {}).join()
@@ -63,7 +72,7 @@ internal class ConnectUseCaseTest {
     fun `the caller's protocol-not-available callback is the one shown, and a non-manual connect stays non-manual`() =
         runTest {
             val showDialog = slot<() -> Unit>()
-            coEvery { connectionManager.connect(any(), any(), any(), capture(showDialog)) } returns Unit
+            coJustRun { connectionManager.connect(any(), any(), any(), capture(showDialog)) }
             var notAvailable = 0
 
             ConnectUseCase(
@@ -82,7 +91,8 @@ internal class ConnectUseCaseTest {
     fun `the stop callback disconnects`() =
         runTest {
             val stopCallback = slot<() -> Unit>()
-            coEvery { connectionManager.connect(any(), any(), capture(stopCallback), any()) } returns Unit
+            coJustRun { connectionManager.connect(any(), any(), capture(stopCallback), any()) }
+            coJustRun { connectionManager.disconnect() }
             ConnectUseCase(connectionManager, snooze, getOptimal, backgroundScope)(vpnServer("de"), onProtocolNotAvailable = {}).join()
             coVerify(exactly = 0) { connectionManager.disconnect() }
 

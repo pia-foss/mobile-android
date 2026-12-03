@@ -26,8 +26,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -69,7 +71,7 @@ internal class AutomationViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
         val enable = EnableAutomationUseCase(settingsPrefs, service, monitor)
         viewModel =
             AutomationViewModel(
@@ -90,47 +92,56 @@ internal class AutomationViewModelTest {
     }
 
     @Test
-    fun `turning automation on starts the service and applies the rules`() {
-        viewModel.onAutomationToggled()
+    fun `turning automation on starts the service and applies the rules`() =
+        runTest {
+            viewModel.onAutomationToggled()
+            runCurrent()
 
-        coVerifyOrder {
-            settingsPrefs.setAutomationEnabled(true)
-            service.start()
-            monitor.reapplyRules()
+            coVerifyOrder {
+                settingsPrefs.setAutomationEnabled(true)
+                service.start()
+                monitor.reapplyRules()
+            }
         }
-    }
 
     @Test
-    fun `turning automation off stops the service`() {
-        enabled = true
+    fun `turning automation off stops the service`() =
+        runTest {
+            enabled = true
 
-        viewModel.onAutomationToggled()
+            viewModel.onAutomationToggled()
+            runCurrent()
 
-        coVerify { settingsPrefs.setAutomationEnabled(false) }
-        verify { service.stop() }
-    }
-
-    @Test
-    fun `without location access, turning it on asks for the missing permission`() {
-        fineLocation = false
-        viewModel.onAutomationToggled()
-        verify { router.updateDestination(AutomationLocation) }
-
-        fineLocation = true
-        backgroundLocation = false
-        viewModel.onAutomationToggled()
-        verify { router.updateDestination(AutomationBackgroundLocation) }
-
-        verify(exactly = 0) { service.start() }
-    }
-
-    @Test
-    fun `changing a rule applies it to the current network once saved`() {
-        viewModel.addRule("\"Cafe\"", NetworkBehavior.AlwaysConnect)
-
-        coVerifyOrder {
-            rules.addRule("\"Cafe\"", NetworkBehavior.AlwaysConnect)
-            monitor.reapplyRules()
+            coVerify { settingsPrefs.setAutomationEnabled(false) }
+            verify { service.stop() }
         }
-    }
+
+    @Test
+    fun `without location access, turning it on asks for the missing permission`() =
+        runTest {
+            fineLocation = false
+            viewModel.onAutomationToggled()
+            runCurrent()
+            verify { router.updateDestination(AutomationLocation) }
+
+            fineLocation = true
+            backgroundLocation = false
+            viewModel.onAutomationToggled()
+            runCurrent()
+            verify { router.updateDestination(AutomationBackgroundLocation) }
+
+            verify(exactly = 0) { service.start() }
+        }
+
+    @Test
+    fun `changing a rule applies it to the current network once saved`() =
+        runTest {
+            viewModel.addRule("\"Cafe\"", NetworkBehavior.AlwaysConnect)
+            runCurrent()
+
+            coVerifyOrder {
+                rules.addRule("\"Cafe\"", NetworkBehavior.AlwaysConnect)
+                monitor.reapplyRules()
+            }
+        }
 }

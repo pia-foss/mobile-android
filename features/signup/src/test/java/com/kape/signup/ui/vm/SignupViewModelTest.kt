@@ -33,8 +33,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -61,7 +63,7 @@ internal class SignupViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
         viewModel =
             SignupViewModel(
                 router = router,
@@ -87,85 +89,106 @@ internal class SignupViewModelTest {
     }
 
     @Test
-    fun `the screen follows what the store offers`() {
-        listOf(
-            StoreOffer.Loading to LOADING,
-            StoreOffer.PlansUnavailable to SUBSCRIPTIONS_FAILED_TO_LOAD,
-            StoreOffer.WebsiteOnly to NO_IN_APP_SUBSCRIPTIONS,
-            StoreOffer.StoreLoginOnly to AMAZON_LOGIN,
-        ).forEach { (offer, expected) ->
-            store.offer.value = offer
-            assertEquals(expected, viewModel.state.value)
+    fun `the screen follows what the store offers`() =
+        runTest {
+            listOf(
+                StoreOffer.Loading to LOADING,
+                StoreOffer.PlansUnavailable to SUBSCRIPTIONS_FAILED_TO_LOAD,
+                StoreOffer.WebsiteOnly to NO_IN_APP_SUBSCRIPTIONS,
+                StoreOffer.StoreLoginOnly to AMAZON_LOGIN,
+            ).forEach { (offer, expected) ->
+                store.offer.value = offer
+                runCurrent()
+                assertEquals(expected, viewModel.state.value)
+            }
         }
-    }
 
     @Test
-    fun `plans are shown with the yearly one preselected`() {
-        store.offer.value = StoreOffer.Plans(yearly = YEARLY, monthly = MONTHLY)
+    fun `plans are shown with the yearly one preselected`() =
+        runTest {
+            store.offer.value = StoreOffer.Plans(yearly = YEARLY, monthly = MONTHLY)
+            runCurrent()
 
-        assertEquals(SignupStep.Subscriptions(true), viewModel.state.value.step)
-        assertEquals(
-            YEARLY,
-            viewModel.state.value.subscriptionData
-                ?.selected
-                ?.value,
-        )
-        assertEquals(
-            MONTHLY,
-            viewModel.state.value.subscriptionData
-                ?.monthly,
-        )
-    }
-
-    @Test
-    fun `after a purchase, consent is asked only if never answered`() {
-        store.purchaseCompleted.tryEmit(Unit)
-        assertEquals(CONSENT, viewModel.state.value)
-
-        consent.decided = true
-        store.purchaseCompleted.tryEmit(Unit)
-        assertEquals(EMAIL, viewModel.state.value)
-    }
+            assertEquals(SignupStep.Subscriptions(true), viewModel.state.value.step)
+            assertEquals(
+                YEARLY,
+                viewModel.state.value.subscriptionData
+                    ?.selected
+                    ?.value,
+            )
+            assertEquals(
+                MONTHLY,
+                viewModel.state.value.subscriptionData
+                    ?.monthly,
+            )
+        }
 
     @Test
-    fun `a purchase left unfinished resumes at the email step instead of loading plans`() {
-        store.resumablePurchase = true
+    fun `after a purchase, consent is asked only if never answered`() =
+        runTest {
+            // purchaseCompleted doesn't replay, so the ViewModel must be collecting before it emits.
+            runCurrent()
 
-        viewModel.loadPrices(activity)
+            store.purchaseCompleted.tryEmit(Unit)
+            runCurrent()
+            assertEquals(CONSENT, viewModel.state.value)
 
-        assertEquals(EMAIL, viewModel.state.value)
-        assertEquals(emptyList<String>(), store.calls)
-    }
-
-    @Test
-    fun `without an unfinished purchase, plans are loaded`() {
-        viewModel.loadPrices(activity)
-
-        assertEquals(listOf("loadPlans"), store.calls)
-    }
-
-    @Test
-    fun `consent on the first screen moves on, consent during signup continues to the email step`() {
-        viewModel.allowEventSharing(allow = true, isFirstScreen = true)
-        assertEquals(listOf<ComposeDestination>(Subscribe), destinations)
-
-        viewModel.allowEventSharing(allow = false, isFirstScreen = false)
-        assertEquals(EMAIL, viewModel.state.value)
-        assertEquals(false, consent.allowSharing)
-    }
+            consent.decided = true
+            store.purchaseCompleted.tryEmit(Unit)
+            runCurrent()
+            assertEquals(EMAIL, viewModel.state.value)
+        }
 
     @Test
-    fun `registering shows the new account, or the matching error`() {
-        viewModel.register("a@b.c")
-        assertEquals(signedUp(credentials), viewModel.state.value)
+    fun `a purchase left unfinished resumes at the email step instead of loading plans`() =
+        runTest {
+            store.resumablePurchase = true
 
-        viewModel.register(" ")
-        assertEquals(ERROR_EMAIL_INVALID, viewModel.state.value)
+            viewModel.loadPrices(activity)
+            runCurrent()
 
-        signupResult = null
-        viewModel.register("a@b.c")
-        assertEquals(ERROR_REGISTRATION, viewModel.state.value)
-    }
+            assertEquals(EMAIL, viewModel.state.value)
+            assertEquals(emptyList<String>(), store.calls)
+        }
+
+    @Test
+    fun `without an unfinished purchase, plans are loaded`() =
+        runTest {
+            viewModel.loadPrices(activity)
+            runCurrent()
+
+            assertEquals(listOf("loadPlans"), store.calls)
+        }
+
+    @Test
+    fun `consent on the first screen moves on, consent during signup continues to the email step`() =
+        runTest {
+            viewModel.allowEventSharing(allow = true, isFirstScreen = true)
+            runCurrent()
+            assertEquals(listOf<ComposeDestination>(Subscribe), destinations)
+
+            viewModel.allowEventSharing(allow = false, isFirstScreen = false)
+            runCurrent()
+            assertEquals(EMAIL, viewModel.state.value)
+            assertEquals(false, consent.allowSharing)
+        }
+
+    @Test
+    fun `registering shows the new account, or the matching error`() =
+        runTest {
+            viewModel.register("a@b.c")
+            runCurrent()
+            assertEquals(signedUp(credentials), viewModel.state.value)
+
+            viewModel.register(" ")
+            runCurrent()
+            assertEquals(ERROR_EMAIL_INVALID, viewModel.state.value)
+
+            signupResult = null
+            viewModel.register("a@b.c")
+            runCurrent()
+            assertEquals(ERROR_REGISTRATION, viewModel.state.value)
+        }
 
     @Test
     fun `leaving for login or finishing signup navigates, then resets the store`() {

@@ -28,8 +28,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -51,7 +53,7 @@ internal class LoginViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
     }
 
     @AfterEach
@@ -78,90 +80,108 @@ internal class LoginViewModelTest {
     }
 
     @Test
-    fun `a successful login goes to the next post-login screen`() {
-        permissions.vpnAllowed = false
+    fun `a successful login goes to the next post-login screen`() =
+        runTest {
+            permissions.vpnAllowed = false
 
-        viewModel().login("user", "secret")
+            viewModel().login("user", "secret")
+            runCurrent()
 
-        assertEquals(listOf<ComposeDestination>(VpnPermission), destinations)
-    }
-
-    @Test
-    fun `a failed login shows its error and stays`() {
-        authentication.result = LoginResult.Expired
-        val viewModel = viewModel()
-
-        viewModel.login("user", "secret")
-
-        assertEquals(EXPIRED, viewModel.state.value)
-        assertTrue(destinations.isEmpty())
-    }
-
-    @Test
-    fun `the support dialog appears on the second service failure in a row, with a ticket url`() {
-        authentication.result = serviceDown
-        val viewModel = viewModel()
-
-        viewModel.login("user", "secret")
-        assertEquals(SERVICE_UNAVAILABLE, viewModel.state.value)
-        assertFalse(viewModel.showSupportDialog.value)
-
-        viewModel.login("user", "secret")
-        assertTrue(viewModel.showSupportDialog.value)
-        assertNotNull(viewModel.getSupportTicketUrl())
-
-        viewModel.onSupportDialogDismissed()
-        assertFalse(viewModel.showSupportDialog.value)
-    }
-
-    @Test
-    fun `another kind of failure in between starts the count again`() {
-        val viewModel = viewModel()
-
-        listOf(serviceDown, LoginResult.Failed, serviceDown).forEach {
-            authentication.result = it
-            viewModel.login("user", "secret")
+            assertEquals(listOf<ComposeDestination>(VpnPermission), destinations)
         }
 
-        assertFalse(viewModel.showSupportDialog.value)
-    }
+    @Test
+    fun `a failed login shows its error and stays`() =
+        runTest {
+            authentication.result = LoginResult.Expired
+            val viewModel = viewModel()
+
+            viewModel.login("user", "secret")
+            runCurrent()
+
+            assertEquals(EXPIRED, viewModel.state.value)
+            assertTrue(destinations.isEmpty())
+        }
 
     @Test
-    fun `with the support flag off, service failures never show the dialog`() {
-        authentication.result = serviceDown
-        val viewModel = viewModel(supportEnabled = false)
+    fun `the support dialog appears on the second service failure in a row, with a ticket url`() =
+        runTest {
+            authentication.result = serviceDown
+            val viewModel = viewModel()
 
-        repeat(3) { viewModel.login("user", "secret") }
+            viewModel.login("user", "secret")
+            runCurrent()
+            assertEquals(SERVICE_UNAVAILABLE, viewModel.state.value)
+            assertFalse(viewModel.showSupportDialog.value)
 
-        assertFalse(viewModel.showSupportDialog.value)
-        assertNull(viewModel.getSupportTicketUrl())
-    }
+            viewModel.login("user", "secret")
+            runCurrent()
+            assertTrue(viewModel.showSupportDialog.value)
+            assertNotNull(viewModel.getSupportTicketUrl())
+
+            viewModel.onSupportDialogDismissed()
+            assertFalse(viewModel.showSupportDialog.value)
+        }
 
     @Test
-    fun `logging in with a store purchase goes to the post-login screen`() {
-        purchaseHistory.onRequest = { PurchaseHistoryState.Success("token", "yearly") }
+    fun `another kind of failure in between starts the count again`() =
+        runTest {
+            val viewModel = viewModel()
 
-        viewModel().loginWithReceipt("com.pia")
+            listOf(serviceDown, LoginResult.Failed, serviceDown).forEach {
+                authentication.result = it
+                viewModel.login("user", "secret")
+                runCurrent()
+            }
 
-        assertEquals(listOf<ComposeDestination>(Connection), destinations)
-        assertEquals(1, purchaseHistory.successesReported)
-    }
+            assertFalse(viewModel.showSupportDialog.value)
+        }
 
     @Test
-    fun `a purchase the server rejects, or no purchase at all, shows the receipt error`() {
-        purchaseHistory.onRequest = { PurchaseHistoryState.Success("token", "yearly") }
-        authentication.result = LoginResult.Failed
-        val rejected = viewModel()
-        rejected.loginWithReceipt("com.pia")
+    fun `with the support flag off, service failures never show the dialog`() =
+        runTest {
+            authentication.result = serviceDown
+            val viewModel = viewModel(supportEnabled = false)
 
-        purchaseHistory.onRequest = { PurchaseHistoryState.Failed }
-        val noPurchase = viewModel()
-        noPurchase.loginWithReceipt("com.pia")
+            repeat(3) {
+                viewModel.login("user", "secret")
+                runCurrent()
+            }
 
-        assertEquals(RECEIPT_FAILED, rejected.state.value)
-        assertEquals(RECEIPT_FAILED, noPurchase.state.value)
-        assertTrue(destinations.isEmpty())
-    }
+            assertFalse(viewModel.showSupportDialog.value)
+            assertNull(viewModel.getSupportTicketUrl())
+        }
+
+    @Test
+    fun `logging in with a store purchase goes to the post-login screen`() =
+        runTest {
+            purchaseHistory.onRequest = { PurchaseHistoryState.Success("token", "yearly") }
+
+            viewModel().loginWithReceipt("com.pia")
+            runCurrent()
+
+            assertEquals(listOf<ComposeDestination>(Connection), destinations)
+            assertEquals(1, purchaseHistory.successesReported)
+        }
+
+    @Test
+    fun `a purchase the server rejects, or no purchase at all, shows the receipt error`() =
+        runTest {
+            purchaseHistory.onRequest = { PurchaseHistoryState.Success("token", "yearly") }
+            authentication.result = LoginResult.Failed
+            val rejected = viewModel()
+            rejected.loginWithReceipt("com.pia")
+            runCurrent()
+
+            purchaseHistory.onRequest = { PurchaseHistoryState.Failed }
+            val noPurchase = viewModel()
+            noPurchase.loginWithReceipt("com.pia")
+            runCurrent()
+
+            assertEquals(RECEIPT_FAILED, rejected.state.value)
+            assertEquals(RECEIPT_FAILED, noPurchase.state.value)
+            assertTrue(destinations.isEmpty())
+        }
 
     @Test
     fun `the store login button is only on Google Play builds`() {

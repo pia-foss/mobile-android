@@ -27,8 +27,10 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -50,7 +52,7 @@ internal class DipViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
         viewModel =
             DipViewModel(
                 router = mockk<Router> { every { updateDestination(any()) } answers { destinations += firstArg<ComposeDestination>() } },
@@ -70,153 +72,181 @@ internal class DipViewModelTest {
     }
 
     @Test
-    fun `an active or expired token clears the field, an invalid one stays for correcting`() {
-        listOf(
-            DipActivationResult.Active to "",
-            DipActivationResult.Expired to "",
-            DipActivationResult.Invalid to "typo",
-        ).forEach { (result, expectedText) ->
-            repository.activation = result
-            val field = mutableStateOf(TextFieldValue("typo"))
+    fun `an active or expired token clears the field, an invalid one stays for correcting`() =
+        runTest {
+            listOf(
+                DipActivationResult.Active to "",
+                DipActivationResult.Expired to "",
+                DipActivationResult.Invalid to "typo",
+            ).forEach { (result, expectedText) ->
+                repository.activation = result
+                val field = mutableStateOf(TextFieldValue("typo"))
 
-            viewModel.activateDedicatedIp(field)
+                viewModel.activateDedicatedIp(field)
+                advanceUntilIdle()
 
-            assertEquals(result, viewModel.activationState.value)
-            assertEquals(expectedText, field.value.text)
+                assertEquals(result, viewModel.activationState.value)
+                assertEquals(expectedText, field.value.text)
+            }
         }
-    }
 
     @Test
-    fun `no supported countries shows the fetch error instead of the country dialog`() {
-        viewModel.showSupportedCountriesDialog.value = true
+    fun `no supported countries shows the fetch error instead of the country dialog`() =
+        runTest {
+            viewModel.showSupportedCountriesDialog.value = true
 
-        viewModel.getDipSupportedCountries()
+            viewModel.getDipSupportedCountries()
+            advanceUntilIdle()
 
-        assertTrue(viewModel.showFetchingNeededInformationError.value)
-        assertFalse(viewModel.showSupportedCountriesDialog.value)
-    }
-
-    @Test
-    fun `without a saved choice, the first region of the first country that has one is selected`() {
-        store.countries = listOf(country("XX", regions = emptyList()), country("DE", regions = listOf("Berlin", "Frankfurt")))
-
-        viewModel.getDipSupportedCountries()
-
-        assertEquals(DedicatedIpSelectedCountry("DE", "DE country", "Berlin"), signupState.country)
-        assertEquals(store.countries, viewModel.supportedDipCountriesList.value)
-    }
+            assertTrue(viewModel.showFetchingNeededInformationError.value)
+            assertFalse(viewModel.showSupportedCountriesDialog.value)
+        }
 
     @Test
-    fun `countries that all lack regions show the fetch error instead of crashing`() {
-        store.countries = listOf(country("XX", regions = emptyList()))
+    fun `without a saved choice, the first region of the first country that has one is selected`() =
+        runTest {
+            store.countries = listOf(country("XX", regions = emptyList()), country("DE", regions = listOf("Berlin", "Frankfurt")))
 
-        viewModel.getDipSupportedCountries()
+            viewModel.getDipSupportedCountries()
+            advanceUntilIdle()
 
-        assertTrue(viewModel.showFetchingNeededInformationError.value)
-        assertNull(signupState.country)
-    }
-
-    @Test
-    fun `a saved country choice is kept`() {
-        val saved = DedicatedIpSelectedCountry("US", "United States", "Chicago")
-        signupState.country = saved
-        store.countries = listOf(country("DE", regions = listOf("Berlin")))
-
-        viewModel.getDipSupportedCountries()
-
-        assertEquals(saved, signupState.country)
-    }
+            assertEquals(DedicatedIpSelectedCountry("DE", "DE country", "Berlin"), signupState.country)
+            assertEquals(store.countries, viewModel.supportedDipCountriesList.value)
+        }
 
     @Test
-    fun `the yearly plan is preselected, unless the user already picked one`() {
-        store.yearly = YEARLY
+    fun `countries that all lack regions show the fetch error instead of crashing`() =
+        runTest {
+            store.countries = listOf(country("XX", regions = emptyList()))
 
-        viewModel.getDipYearlyPlan()
-        assertEquals("yearly", signupState.selectedProductId.value)
+            viewModel.getDipSupportedCountries()
+            advanceUntilIdle()
 
-        signupState.selectedProductId.value = "monthly"
-        viewModel.getDipYearlyPlan()
-        assertEquals("monthly", signupState.selectedProductId.value)
-        assertFalse(viewModel.showFetchingPlansSpinner.value)
-    }
-
-    @Test
-    fun `no plans at all shows the fetch error`() {
-        viewModel.getDipMonthlyPlan()
-        viewModel.getDipYearlyPlan()
-
-        assertTrue(viewModel.showFetchingNeededInformationError.value)
-        assertTrue(viewModel.showFetchingPlansSpinner.value)
-    }
+            assertTrue(viewModel.showFetchingNeededInformationError.value)
+            assertNull(signupState.country)
+        }
 
     @Test
-    fun `a plan already bought but not registered goes straight to location selection`() {
-        store.monthly = MONTHLY
-        store.unregistered = listOf("monthly")
+    fun `a saved country choice is kept`() =
+        runTest {
+            val saved = DedicatedIpSelectedCountry("US", "United States", "Chicago")
+            signupState.country = saved
+            store.countries = listOf(country("DE", regions = listOf("Berlin")))
 
-        viewModel.getDipMonthlyPlan()
+            viewModel.getDipSupportedCountries()
+            advanceUntilIdle()
 
-        assertEquals(listOf<ComposeDestination>(DedicatedIpLocationSelection), destinations)
-        assertFalse(viewModel.showSupportedCountriesDialog.value)
-    }
-
-    @Test
-    fun `a plan with nothing pending shows the supported countries`() {
-        store.monthly = MONTHLY
-        store.unregistered = emptyList()
-
-        viewModel.getDipMonthlyPlan()
-
-        assertTrue(viewModel.showSupportedCountriesDialog.value)
-        assertTrue(destinations.isEmpty())
-    }
+            assertEquals(saved, signupState.country)
+        }
 
     @Test
-    fun `a registered purchase fetches the token and finishes signup`() {
-        signupState.country = DedicatedIpSelectedCountry("DE", "Germany", "Berlin")
-        store.token = Result.success("dip-token")
+    fun `the yearly plan is preselected, unless the user already picked one`() =
+        runTest {
+            store.yearly = YEARLY
 
-        viewModel.validateSubscriptionPurchase()
+            viewModel.getDipYearlyPlan()
+            advanceUntilIdle()
+            assertEquals("yearly", signupState.selectedProductId.value)
 
-        assertEquals(DedicatedIpStep.SignupSuccess, viewModel.state.value)
-        assertEquals("dip-token", signupState.purchasedToken.value)
-        assertFalse(viewModel.showSpinner.value)
-    }
-
-    @Test
-    fun `a purchase that fails to register shows the validation error and fetches no token`() {
-        signupState.country = DedicatedIpSelectedCountry("DE", "Germany", "Berlin")
-        store.token = Result.success("dip-token")
-        store.registerSucceeds = false
-
-        viewModel.validateSubscriptionPurchase()
-
-        assertTrue(viewModel.showPurchaseValidationError.value)
-        assertNull(store.fetchedFor)
-        assertNull(viewModel.state.value)
-    }
+            signupState.selectedProductId.value = "monthly"
+            viewModel.getDipYearlyPlan()
+            advanceUntilIdle()
+            assertEquals("monthly", signupState.selectedProductId.value)
+            assertFalse(viewModel.showFetchingPlansSpinner.value)
+        }
 
     @Test
-    fun `a token that can't be fetched shows the token error`() {
-        signupState.country = DedicatedIpSelectedCountry("DE", "Germany", "Berlin")
+    fun `no plans at all shows the fetch error`() =
+        runTest {
+            viewModel.getDipMonthlyPlan()
+            viewModel.getDipYearlyPlan()
+            advanceUntilIdle()
 
-        viewModel.fetchPurchasedDedicatedIpToken()
-
-        assertTrue(viewModel.showTokenRetrievalError.value)
-        assertNull(viewModel.state.value)
-    }
+            assertTrue(viewModel.showFetchingNeededInformationError.value)
+            assertTrue(viewModel.showFetchingPlansSpinner.value)
+        }
 
     @Test
-    fun `unacknowledged purchases are registered on resume, and nothing happens without them`() {
-        store.monthly = MONTHLY
-        store.unregistered = emptyList()
-        viewModel.resumePossibleUnacknowledgedDipPurchases()
-        assertEquals(0, store.registrations)
+    fun `a plan already bought but not registered goes straight to location selection`() =
+        runTest {
+            store.monthly = MONTHLY
+            store.unregistered = listOf("monthly")
 
-        store.unregistered = listOf("monthly")
-        viewModel.resumePossibleUnacknowledgedDipPurchases()
-        assertEquals(1, store.registrations)
-    }
+            viewModel.getDipMonthlyPlan()
+            advanceUntilIdle()
+
+            assertEquals(listOf<ComposeDestination>(DedicatedIpLocationSelection), destinations)
+            assertFalse(viewModel.showSupportedCountriesDialog.value)
+        }
+
+    @Test
+    fun `a plan with nothing pending shows the supported countries`() =
+        runTest {
+            store.monthly = MONTHLY
+            store.unregistered = emptyList()
+
+            viewModel.getDipMonthlyPlan()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.showSupportedCountriesDialog.value)
+            assertTrue(destinations.isEmpty())
+        }
+
+    @Test
+    fun `a registered purchase fetches the token and finishes signup`() =
+        runTest {
+            signupState.country = DedicatedIpSelectedCountry("DE", "Germany", "Berlin")
+            store.token = Result.success("dip-token")
+
+            viewModel.validateSubscriptionPurchase()
+            advanceUntilIdle()
+
+            assertEquals(DedicatedIpStep.SignupSuccess, viewModel.state.value)
+            assertEquals("dip-token", signupState.purchasedToken.value)
+            assertFalse(viewModel.showSpinner.value)
+        }
+
+    @Test
+    fun `a purchase that fails to register shows the validation error and fetches no token`() =
+        runTest {
+            signupState.country = DedicatedIpSelectedCountry("DE", "Germany", "Berlin")
+            store.token = Result.success("dip-token")
+            store.registerSucceeds = false
+
+            viewModel.validateSubscriptionPurchase()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.showPurchaseValidationError.value)
+            assertNull(store.fetchedFor)
+            assertNull(viewModel.state.value)
+        }
+
+    @Test
+    fun `a token that can't be fetched shows the token error`() =
+        runTest {
+            signupState.country = DedicatedIpSelectedCountry("DE", "Germany", "Berlin")
+
+            viewModel.fetchPurchasedDedicatedIpToken()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.showTokenRetrievalError.value)
+            assertNull(viewModel.state.value)
+        }
+
+    @Test
+    fun `unacknowledged purchases are registered on resume, and nothing happens without them`() =
+        runTest {
+            store.monthly = MONTHLY
+            store.unregistered = emptyList()
+            viewModel.resumePossibleUnacknowledgedDipPurchases()
+            advanceUntilIdle()
+            assertEquals(0, store.registrations)
+
+            store.unregistered = listOf("monthly")
+            viewModel.resumePossibleUnacknowledgedDipPurchases()
+            advanceUntilIdle()
+            assertEquals(1, store.registrations)
+        }
 
     private fun country(
         code: String,

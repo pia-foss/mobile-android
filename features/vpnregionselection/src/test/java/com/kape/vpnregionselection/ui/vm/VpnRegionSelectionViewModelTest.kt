@@ -21,8 +21,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -51,7 +53,7 @@ internal class VpnRegionSelectionViewModelTest {
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
         viewModel =
             VpnRegionSelectionViewModel(
                 observeVpnRegions = observeRegions,
@@ -72,50 +74,59 @@ internal class VpnRegionSelectionViewModelTest {
     }
 
     @Test
-    fun `while disconnected, picking a region connects to it and closes the screen`() {
-        viewModel.onRegionClicked(fr)
+    fun `while disconnected, picking a region connects to it and closes the screen`() =
+        runTest {
+            viewModel.onRegionClicked(fr)
+            runCurrent()
 
-        verify(exactly = 1) { connectToRegion(fr) }
-        verify(exactly = 1) { router.navigateBack() }
-    }
-
-    @Test
-    fun `picking the region already connected to only closes the screen`() {
-        connected = true
-
-        viewModel.onRegionClicked(de)
-
-        verify(exactly = 0) { connectToRegion(any()) }
-        verify(exactly = 1) { router.navigateBack() }
-    }
+            verify(exactly = 1) { connectToRegion(fr) }
+            verify(exactly = 1) { router.navigateBack() }
+        }
 
     @Test
-    fun `while connected elsewhere, switching waits for the user to confirm`() {
-        connected = true
+    fun `picking the region already connected to only closes the screen`() =
+        runTest {
+            connected = true
 
-        viewModel.onRegionClicked(fr)
+            viewModel.onRegionClicked(de)
+            runCurrent()
 
-        assertEquals(fr, viewModel.pendingLocationChange.value)
-        verify(exactly = 0) { connectToRegion(any()) }
-
-        viewModel.onLocationChangeConfirmed()
-
-        assertNull(viewModel.pendingLocationChange.value)
-        verify(exactly = 1) { connectToRegion(fr) }
-        verify(exactly = 1) { router.navigateBack() }
-    }
+            verify(exactly = 0) { connectToRegion(any()) }
+            verify(exactly = 1) { router.navigateBack() }
+        }
 
     @Test
-    fun `dismissing the location change keeps the connection`() {
-        connected = true
-        viewModel.onRegionClicked(fr)
+    fun `while connected elsewhere, switching waits for the user to confirm`() =
+        runTest {
+            connected = true
 
-        viewModel.onLocationChangeDismissed()
+            viewModel.onRegionClicked(fr)
+            runCurrent()
 
-        assertNull(viewModel.pendingLocationChange.value)
-        verify(exactly = 0) { connectToRegion(any()) }
-        verify(exactly = 0) { router.navigateBack() }
-    }
+            assertEquals(fr, viewModel.pendingLocationChange.value)
+            verify(exactly = 0) { connectToRegion(any()) }
+            verify(exactly = 0) { router.navigateBack() }
+
+            viewModel.onLocationChangeConfirmed()
+
+            assertNull(viewModel.pendingLocationChange.value)
+            verify(exactly = 1) { connectToRegion(fr) }
+            verify(exactly = 1) { router.navigateBack() }
+        }
+
+    @Test
+    fun `dismissing the location change keeps the connection`() =
+        runTest {
+            connected = true
+            viewModel.onRegionClicked(fr)
+            runCurrent()
+
+            viewModel.onLocationChangeDismissed()
+
+            assertNull(viewModel.pendingLocationChange.value)
+            verify(exactly = 0) { connectToRegion(any()) }
+            verify(exactly = 0) { router.navigateBack() }
+        }
 
     @Test
     fun `searching lists only the matching regions`() =
@@ -123,6 +134,7 @@ internal class VpnRegionSelectionViewModelTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
             viewModel.search("FR")
+            runCurrent()
 
             val results =
                 viewModel.state.value.searchResults
@@ -135,8 +147,10 @@ internal class VpnRegionSelectionViewModelTest {
         runTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
             viewModel.search("FR")
+            runCurrent()
 
             viewModel.search("")
+            runCurrent()
 
             assertNull(viewModel.state.value.searchResults)
             assertEquals(2, viewModel.state.value.visibleRegions.size)
