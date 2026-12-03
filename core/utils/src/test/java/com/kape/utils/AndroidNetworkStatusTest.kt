@@ -23,10 +23,10 @@ internal class AndroidNetworkStatusTest {
 
     private fun status(
         activeNetwork: Network?,
-        activeHasInternet: Boolean = true,
+        activeCapabilities: NetworkCapabilities? = capabilities(hasInternet = true),
     ): AndroidNetworkStatus {
         every { connectivityManager.activeNetwork } returns activeNetwork
-        every { connectivityManager.getNetworkCapabilities(any()) } returns capabilities(activeHasInternet)
+        every { connectivityManager.getNetworkCapabilities(any()) } returns activeCapabilities
         val context = mockk<Context> { every { getSystemService(ConnectivityManager::class.java) } returns connectivityManager }
         return AndroidNetworkStatus(context)
     }
@@ -34,7 +34,8 @@ internal class AndroidNetworkStatusTest {
     @Test
     fun `starts online only when the active network has internet`() {
         assertTrue(status(wifi).isOnline.value)
-        assertFalse(status(wifi, activeHasInternet = false).isOnline.value)
+        assertFalse(status(wifi, activeCapabilities = capabilities(hasInternet = false)).isOnline.value)
+        assertFalse(status(wifi, activeCapabilities = null).isOnline.value)
         assertFalse(status(activeNetwork = null).isOnline.value)
     }
 

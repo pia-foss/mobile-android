@@ -15,6 +15,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             applyPlugin("koin-compiler")
             applyPlugin("junit5")
             configureKover()
+            configurePitest()
             pluginManager.apply("pia.android.flavors")
 
             extensions.configure<ApplicationExtension> {

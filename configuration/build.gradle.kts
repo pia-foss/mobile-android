@@ -14,6 +14,7 @@ dependencies {
     compileOnly(libs.kotlin.gradle.plugin)
     compileOnly(libs.android.gradle.plugin)
     compileOnly(libs.kover.gradle.plugin)
+    compileOnly(libs.pitest.gradle.plugin)
 }
 
 java {

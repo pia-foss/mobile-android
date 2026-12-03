@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.koin.compiler) apply false
     alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.junit5) apply false
+    alias(libs.plugins.pitest) apply false
     alias(libs.plugins.kover)
 }
 
