@@ -27,4 +27,14 @@ internal class LoginResultMappingTest {
             listOf(error(401), error(503)).toLoginResult(),
         )
     }
+
+    @Test
+    fun `a known error after an unknown one maps by the last error`() {
+        assertEquals(LoginResult.Throttled, listOf(error(503), error(429)).toLoginResult())
+    }
+
+    @Test
+    fun `other client errors are a service failure`() {
+        assertEquals(LoginResult.ServiceUnavailable(400, "message 400"), listOf(error(400)).toLoginResult())
+    }
 }

@@ -10,7 +10,15 @@ internal fun Project.configurePitest() {
     applyPlugin("pitest")
     extensions.configure<PitestPluginExtension> {
         junit5PluginVersion.set("1.2.3")
-        avoidCallsTo.set(setOf("kotlin.jvm.internal"))
+        // Calls the Kotlin compiler generates for suspend functions: no test can tell their mutants apart.
+        avoidCallsTo.set(
+            setOf(
+                "kotlin.jvm.internal",
+                "kotlin.ResultKt",
+                "kotlin.coroutines.jvm.internal.DebugProbesKt",
+                "kotlinx.coroutines.CancellableContinuationImpl",
+            ),
+        )
         mutators.set(setOf("STRONGER"))
         targetClasses.set(setOf("com.kape.*"))
         targetTests.set(setOf("com.kape.*"))
