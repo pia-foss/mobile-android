@@ -33,12 +33,14 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -103,15 +105,30 @@ internal class ConnectionManagerImplTest {
             refreshVpnServers = refreshVpnServers,
             getOptimalVpnServer = getOptimalVpnServer,
             appScope = backgroundScope,
-            mainDispatcher = UnconfinedTestDispatcher(testScheduler),
+            mainDispatcher = StandardTestDispatcher(testScheduler),
         )
     }
 
-    private fun bindService() = serviceConnection.captured.onServiceConnected(mockk<ComponentName>(), binder)
+    // The manager runs on the main dispatcher in production, so each step lets it catch up explicitly.
+    private fun TestScope.bindService() {
+        serviceConnection.captured.onServiceConnected(mockk<ComponentName>(), binder)
+        runCurrent()
+    }
+
+    private fun TestScope.launchAndRun(block: suspend CoroutineScope.() -> Unit) = launch(block = block).also { runCurrent() }
+
+    private fun TestScope.serviceReports(
+        status: KapeVPNConnectionStatus = serviceStatus.value,
+        tunnelError: KapeVpnTunnelError? = serviceTunnelError.value,
+    ) {
+        serviceStatus.value = status
+        serviceTunnelError.value = tunnelError
+        runCurrent()
+    }
 
     @Test
     fun `connect - protocol has no endpoints on the server - shows the dialog and does not connect`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val manager = createManager()
             var dialogShown = false
 
@@ -128,7 +145,7 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connect - OpenVPN over TCP picks the TCP endpoints for the availability check`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { settingsPrefs.getSelectedProtocolNow() } returns VpnProtocols.OpenVPN
             coEvery { settingsPrefs.getOpenVpnSettingsNow() } returns OpenVpnSettings(transport = Transport.TCP)
             val manager = createManager()
@@ -143,12 +160,12 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connect - OpenVPN over AUTO transport with only UDP endpoints - connects`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { settingsPrefs.getSelectedProtocolNow() } returns VpnProtocols.OpenVPN
             coEvery { settingsPrefs.getOpenVpnSettingsNow() } returns OpenVpnSettings(transport = Transport.AUTO)
             val manager = createManager()
 
-            launch {
+            launchAndRun {
                 manager.connect(
                     server(groups = setOf(VpnServer.ServerGroup.OPENVPN_UDP)),
                     isManual = true,
@@ -164,7 +181,7 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connect - OpenVPN over AUTO transport without OpenVPN endpoints - shows the dialog`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { settingsPrefs.getSelectedProtocolNow() } returns VpnProtocols.OpenVPN
             coEvery { settingsPrefs.getOpenVpnSettingsNow() } returns OpenVpnSettings(transport = Transport.AUTO)
             val manager = createManager()
@@ -180,11 +197,11 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connect - service fails to bind - aborts instead of waiting forever and can retry`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             every { context.bindService(any(), capture(serviceConnection), any<Int>()) } returns false
             val manager = createManager()
 
-            val connecting = launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            val connecting = launchAndRun { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
 
             assertTrue(connecting.isCompleted)
             assertFalse(manager.isConnectionInProgress())
@@ -193,7 +210,7 @@ internal class ConnectionManagerImplTest {
             verify { context.stopService(any()) }
 
             every { context.bindService(any(), capture(serviceConnection), any<Int>()) } returns true
-            launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            launchAndRun { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
             bindService()
 
             verify(exactly = 2) { context.bindService(any(), any(), any<Int>()) }
@@ -202,11 +219,11 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connect - Automatic protocol skips the endpoint check`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { settingsPrefs.getSelectedProtocolNow() } returns VpnProtocols.Automatic
             val manager = createManager()
 
-            launch { manager.connect(server(groups = emptySet()), isManual = true, stopCallback = {}, showDialog = {}) }
+            launchAndRun { manager.connect(server(groups = emptySet()), isManual = true, stopCallback = {}, showDialog = {}) }
 
             verify(exactly = 0) { problemDetector.onProtocolNotAvailable() }
             verify { context.bindService(any(), any(), any<Int>()) }
@@ -215,11 +232,11 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connect - binds the service, starts the vpn with excluded apps and saves the server`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val manager = createManager()
             val server = server()
 
-            val connecting = launch { manager.connect(server, isManual = true, stopCallback = {}, showDialog = {}) }
+            val connecting = launchAndRun { manager.connect(server, isManual = true, stopCallback = {}, showDialog = {}) }
 
             assertTrue(manager.isConnectionInProgress())
             assertFalse(connecting.isCompleted)
@@ -237,9 +254,9 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connect - service already bound - reuses it without binding again`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val manager = createManager()
-            launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            launchAndRun { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
             bindService()
 
             manager.connect(server(), isManual = false, stopCallback = {}, showDialog = {})
@@ -250,13 +267,12 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `bound service - forwards its status and tunnel errors to the tracker`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val manager = createManager()
-            launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            launchAndRun { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
             bindService()
 
-            serviceStatus.value = KapeVPNConnectionStatus.Connected
-            serviceTunnelError.value = KapeVpnTunnelError.VpnPermissionRevoked
+            serviceReports(KapeVPNConnectionStatus.Connected, KapeVpnTunnelError.VpnPermissionRevoked)
 
             assertTrue(manager.isConnected())
             assertEquals(KapeVpnTunnelError.VpnPermissionRevoked, statusTracker.lastTunnelError.value)
@@ -264,27 +280,27 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `service disconnects unexpectedly - status goes back to disconnected and stops being collected`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val manager = createManager()
-            launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            launchAndRun { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
             bindService()
-            serviceStatus.value = KapeVPNConnectionStatus.Connected
+            serviceReports(KapeVPNConnectionStatus.Connected)
 
             serviceConnection.captured.onServiceDisconnected(mockk())
-            serviceStatus.value = KapeVPNConnectionStatus.Reconnecting
+            serviceReports(KapeVPNConnectionStatus.Reconnecting)
 
             assertEquals(ConnectionStatus.DISCONNECTED, statusTracker.status.value)
         }
 
     @Test
     fun `connect - shadowsocks enabled - starts the obfuscator with the selected server before the vpn`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { settingsPrefs.isShadowsocksObfuscationEnabledNow() } returns true
             coEvery { shadowsocksRegionPrefs.getSelectedShadowsocksServerNow() } returns SHADOWSOCKS_SERVER
             coEvery { startObfuscator(any(), any()) } returns Result.success(Unit)
             val manager = createManager()
 
-            launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            launchAndRun { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
             bindService()
 
             coVerifyOrder {
@@ -295,7 +311,7 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connect - shadowsocks enabled without a selected server - aborts`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { settingsPrefs.isShadowsocksObfuscationEnabledNow() } returns true
             coEvery { shadowsocksRegionPrefs.getSelectedShadowsocksServerNow() } returns null
             val manager = createManager()
@@ -309,7 +325,7 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connect - obfuscator fails to start - aborts`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { settingsPrefs.isShadowsocksObfuscationEnabledNow() } returns true
             coEvery { shadowsocksRegionPrefs.getSelectedShadowsocksServerNow() } returns SHADOWSOCKS_SERVER
             coEvery { startObfuscator(any(), any()) } returns Result.failure(IllegalStateException())
@@ -324,11 +340,11 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `disconnect - after connecting - tears everything down in order`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val manager = createManager()
-            launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            launchAndRun { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
             bindService()
-            serviceStatus.value = KapeVPNConnectionStatus.Connected
+            serviceReports(KapeVPNConnectionStatus.Connected)
 
             manager.disconnect()
 
@@ -348,20 +364,20 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `disconnect - status updates from the old service are no longer collected`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val manager = createManager()
-            launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            launchAndRun { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
             bindService()
 
             manager.disconnect()
-            serviceStatus.value = KapeVPNConnectionStatus.Connected
+            serviceReports(KapeVPNConnectionStatus.Connected)
 
             assertFalse(manager.isConnected())
         }
 
     @Test
     fun `disconnect - never connected - does not unbind`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val manager = createManager()
 
             manager.disconnect()
@@ -373,9 +389,9 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `disconnect - while waiting for the service to bind - cancels the pending start`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val manager = createManager()
-            val connecting = launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            val connecting = launchAndRun { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
 
             manager.disconnect()
 
@@ -387,13 +403,13 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connect after disconnect - binds the service again`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val manager = createManager()
-            launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            launchAndRun { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
             bindService()
             manager.disconnect()
 
-            launch { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
+            launchAndRun { manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {}) }
             bindService()
 
             verify(exactly = 2) { context.bindService(any(), any(), any<Int>()) }
@@ -402,13 +418,13 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `reconnect - disconnects first, then connects manually to the new server`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val manager = createManager()
-            launch { manager.connect(server(), isManual = false, stopCallback = {}, showDialog = {}) }
+            launchAndRun { manager.connect(server(), isManual = false, stopCallback = {}, showDialog = {}) }
             bindService()
             val newServer = server(key = "uk", name = "UK")
 
-            launch { manager.reconnect(newServer, stopCallback = {}) }
+            launchAndRun { manager.reconnect(newServer, stopCallback = {}) }
             bindService()
 
             coVerifyOrder {
@@ -423,7 +439,7 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connectToLastKnownOrOptimalServer - logged out - does nothing`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             isUserLoggedIn.loggedIn = false
             val manager = createManager()
 
@@ -435,7 +451,7 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connectToLastKnownOrOptimalServer - automation after a user disconnect - only clears the flag`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { settingsPrefs.isAutomationEnabledNow() } returns true
             coEvery { connectionPrefs.isDisconnectedByUserNow() } returns true
             val manager = createManager()
@@ -448,13 +464,13 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connectToLastKnownOrOptimalServer - user disconnect without automation - still connects`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { settingsPrefs.isAutomationEnabledNow() } returns false
             coEvery { connectionPrefs.isDisconnectedByUserNow() } returns true
             coEvery { connectionPrefs.getSelectedVpnServerNow() } returns server()
             val manager = createManager()
 
-            launch { manager.connectToLastKnownOrOptimalServer() }
+            launchAndRun { manager.connectToLastKnownOrOptimalServer() }
             bindService()
 
             coVerify(exactly = 0) { connectionPrefs.setDisconnectedByUser(any()) }
@@ -463,11 +479,11 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connectToLastKnownOrOptimalServer - last selected server - connects to it as non-manual`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { connectionPrefs.getSelectedVpnServerNow() } returns server()
             val manager = createManager()
 
-            launch { manager.connectToLastKnownOrOptimalServer() }
+            launchAndRun { manager.connectToLastKnownOrOptimalServer() }
             bindService()
 
             verify { connectionInfo.updateInfo(SERVER_NAME, SERVER_ISO, false) }
@@ -476,14 +492,14 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connectToLastKnownOrOptimalServer - no server selected and default list - refreshes before picking the optimal one`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             val optimal = server(key = "optimal", name = "Optimal")
             coEvery { connectionPrefs.getSelectedVpnServerNow() } returns null
             every { isDefaultVpnServerList() } returns flowOf(true)
             coEvery { getOptimalVpnServer() } returns optimal
             val manager = createManager()
 
-            launch { manager.connectToLastKnownOrOptimalServer() }
+            launchAndRun { manager.connectToLastKnownOrOptimalServer() }
             bindService()
 
             coVerifyOrder {
@@ -495,13 +511,13 @@ internal class ConnectionManagerImplTest {
 
     @Test
     fun `connectToLastKnownOrOptimalServer - no server selected and list already fetched - skips the refresh`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { connectionPrefs.getSelectedVpnServerNow() } returns null
             every { isDefaultVpnServerList() } returns flowOf(false)
             coEvery { getOptimalVpnServer() } returns server()
             val manager = createManager()
 
-            launch { manager.connectToLastKnownOrOptimalServer() }
+            launchAndRun { manager.connectToLastKnownOrOptimalServer() }
             bindService()
 
             coVerify(exactly = 0) { refreshVpnServers(any(), any(), any()) }

@@ -17,9 +17,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -69,17 +69,25 @@ class ConnectionProblemDetectorTest {
         now,
     )
 
+    private fun TestScope.startDetector() = createDetector(backgroundScope, now = { baseMillis + currentTime }).also { runCurrent() }
+
+    // The detector collects on the app scope, so each status change lets it catch up before the next one.
+    private fun TestScope.setStatus(status: ConnectionStatus) {
+        statusFlow.value = status
+        runCurrent()
+    }
+
     @Test
     fun `connect timeout - two attempts stuck past 30s within the short window - triggers the nudge`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTING
+            setStatus(ConnectionStatus.CONNECTING)
             advanceTimeBy(31_000)
             assertFalse(detector.showNudge.value)
 
-            statusFlow.value = ConnectionStatus.DISCONNECTED
-            statusFlow.value = ConnectionStatus.CONNECTING
+            setStatus(ConnectionStatus.DISCONNECTED)
+            setStatus(ConnectionStatus.CONNECTING)
             advanceTimeBy(31_000)
 
             assertTrue(detector.showNudge.value)
@@ -88,34 +96,34 @@ class ConnectionProblemDetectorTest {
 
     @Test
     fun `immediate drop - disconnects within 15s of connecting - counts as a qualifying failure`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertEquals(1, nudgeStateFlow.value.failureTimestamps.size)
         }
 
     @Test
     fun `stays connected past 15s then disconnects - not counted as a failure`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(20_000)
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertTrue(nudgeStateFlow.value.failureTimestamps.isEmpty())
         }
 
     @Test
     fun `dead tunnel - sending with nothing received for 60s while connected - counts as a failure`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             sendOnly(seconds = 70)
 
             assertEquals(1, nudgeStateFlow.value.failureTimestamps.size)
@@ -123,10 +131,10 @@ class ConnectionProblemDetectorTest {
 
     @Test
     fun `dead tunnel - bytes received again before 60s - does not count as a failure`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             sendOnly(seconds = 40)
             trafficFlow.value = trafficFlow.value.copy(received = trafficFlow.value.received + 100)
             advanceTimeBy(5_000)
@@ -137,10 +145,10 @@ class ConnectionProblemDetectorTest {
 
     @Test
     fun `dead tunnel - idle tunnel with no traffic either way - does not count as a failure`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(300_000)
 
             assertTrue(nudgeStateFlow.value.failureTimestamps.isEmpty())
@@ -148,10 +156,10 @@ class ConnectionProblemDetectorTest {
 
     @Test
     fun `dead tunnel - steady two-way traffic - does not count as a failure`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             repeat(60) {
                 trafficFlow.value = TunnelTraffic(trafficFlow.value.sent + 100, trafficFlow.value.received + 100)
                 advanceTimeBy(5_000)
@@ -169,92 +177,93 @@ class ConnectionProblemDetectorTest {
 
     @Test
     fun `protocol not available pre-check - counts as a qualifying failure`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
             detector.onProtocolNotAvailable()
+            runCurrent()
 
             assertEquals(1, nudgeStateFlow.value.failureTimestamps.size)
         }
 
     @Test
     fun `already on Automatic - does not record failures`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             coEvery { settingsPrefs.getSelectedProtocolNow() } returns VpnProtocols.Automatic
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertTrue(nudgeStateFlow.value.failureTimestamps.isEmpty())
         }
 
     @Test
     fun `a tunnel error is present - not blamed on the protocol`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             tunnelErrorFlow.value = KapeVpnTunnelError.VpnPermissionRevoked
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertTrue(nudgeStateFlow.value.failureTimestamps.isEmpty())
         }
 
     @Test
     fun `user-initiated disconnect - immediate drop is not blamed on the protocol`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
             detector.onUserInitiatedDisconnect()
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertTrue(nudgeStateFlow.value.failureTimestamps.isEmpty())
         }
 
     @Test
     fun `user-initiated disconnect flag only suppresses the very next disconnect`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
             detector.onUserInitiatedDisconnect()
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertEquals(1, nudgeStateFlow.value.failureTimestamps.size)
         }
 
     @Test
     fun `device is offline - not blamed on the protocol`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             isConnectedFlow.value = false
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertTrue(nudgeStateFlow.value.failureTimestamps.isEmpty())
         }
 
     @Test
     fun `already prompted within 14 days - does not prompt again`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             nudgeStateFlow.value = AutoProtocolNudgeState(promptTimestamps = listOf(System.currentTimeMillis()))
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertFalse(detector.showNudge.value)
             assertTrue(nudgeStateFlow.value.failureTimestamps.isEmpty())
@@ -262,69 +271,69 @@ class ConnectionProblemDetectorTest {
 
     @Test
     fun `dismissed recently - stays in the 7-day cooldown`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             nudgeStateFlow.value =
                 AutoProtocolNudgeState(dismissCount = 1, lastDismissedAt = System.currentTimeMillis())
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertTrue(nudgeStateFlow.value.failureTimestamps.isEmpty())
         }
 
     @Test
     fun `dismissed over 7 days ago - cooldown has expired`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             nudgeStateFlow.value =
                 AutoProtocolNudgeState(
                     dismissCount = 1,
                     lastDismissedAt = System.currentTimeMillis() - 8.days.inWholeMilliseconds,
                 )
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertEquals(1, nudgeStateFlow.value.failureTimestamps.size)
         }
 
     @Test
     fun `dismissed twice already - permanently stopped`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             nudgeStateFlow.value =
                 AutoProtocolNudgeState(
                     dismissCount = 2,
                     lastDismissedAt = System.currentTimeMillis() - 8.days.inWholeMilliseconds,
                 )
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertTrue(nudgeStateFlow.value.failureTimestamps.isEmpty())
         }
 
     @Test
     fun `already accepted the switch - never nudged again`() =
-        runTest(UnconfinedTestDispatcher()) {
+        runTest {
             nudgeStateFlow.value = AutoProtocolNudgeState(accepted = true)
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+            val detector = startDetector()
 
-            statusFlow.value = ConnectionStatus.CONNECTED
+            setStatus(ConnectionStatus.CONNECTED)
             advanceTimeBy(5_000)
-            statusFlow.value = ConnectionStatus.DISCONNECTED
+            setStatus(ConnectionStatus.DISCONNECTED)
 
             assertTrue(nudgeStateFlow.value.failureTimestamps.isEmpty())
         }
 
     @Test
     fun `switching to Automatic is accepted - marks state accepted and hides the dialog`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
             detector.onSwitchToAutomaticAccepted()
 
@@ -334,8 +343,8 @@ class ConnectionProblemDetectorTest {
 
     @Test
     fun `dismissing the nudge - records the dismissal and hides the dialog`() =
-        runTest(UnconfinedTestDispatcher()) {
-            val detector = createDetector(backgroundScope, now = { baseMillis + currentTime })
+        runTest {
+            val detector = startDetector()
 
             detector.onNudgeDismissed()
 
