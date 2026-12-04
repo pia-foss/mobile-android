@@ -74,7 +74,7 @@ jobs:
           echo "Changed files:"
           echo "$CHANGED_FILES"
 
-          if echo "$CHANGED_FILES" | grep -E -q '^gradle/libs\.versions\.toml$|^settings\.gradle\.kts$|^configuration/.*\.gradle\.kts$|^gradle/verification-metadata\.xml$|^gradle/wrapper/gradle-wrapper\.properties$'; then
+          if echo "$CHANGED_FILES" | grep -E -q '^gradle/libs\.versions\.toml$|^settings\.gradle\.kts$|^configuration/|^gradle/verification-metadata\.xml$|^gradle/wrapper/gradle-wrapper\.properties$'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           # Module build files only matter when they add a catalog reference (libs.*) - a first-time
           # use of an existing alias can pull in artifacts that aren't in the metadata yet.
@@ -150,10 +150,11 @@ jobs:
           fi
 
   unit-tests:
-    needs: [ktlintCheck, verifyDependencyMetadata]
+    needs: [ktlintCheck, detect-dependency-changes, verifyDependencyMetadata]
     if: |
       always() &&
       needs.ktlintCheck.result == 'success' &&
+      needs.detect-dependency-changes.result == 'success' &&
       (needs.verifyDependencyMetadata.result == 'success' || needs.verifyDependencyMetadata.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
@@ -183,11 +184,12 @@ jobs:
 
   build-apk:
     name: Build PR APK
-    needs: [ktlintCheck, verifyDependencyMetadata]
+    needs: [ktlintCheck, detect-dependency-changes, verifyDependencyMetadata]
     if: |
       always() &&
       github.event_name == 'pull_request' &&
       needs.ktlintCheck.result == 'success' &&
+      needs.detect-dependency-changes.result == 'success' &&
       (needs.verifyDependencyMetadata.result == 'success' || needs.verifyDependencyMetadata.result == 'skipped')
     runs-on: ubuntu-latest
     env:
@@ -248,10 +250,11 @@ jobs:
   # e2e job below, instead of building the snapshot on a cache miss inside that credentialed job.
   warm-avd-cache:
     name: Warm AVD snapshot cache
-    needs: [ktlintCheck, verifyDependencyMetadata]
+    needs: [ktlintCheck, detect-dependency-changes, verifyDependencyMetadata]
     if: |
       always() &&
       needs.ktlintCheck.result == 'success' &&
+      needs.detect-dependency-changes.result == 'success' &&
       (needs.verifyDependencyMetadata.result == 'success' || needs.verifyDependencyMetadata.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
@@ -301,10 +304,11 @@ jobs:
 
   e2e-testing:
     name: Run end to end instrumentation tests
-    needs: [ktlintCheck, verifyDependencyMetadata, warm-avd-cache]
+    needs: [ktlintCheck, detect-dependency-changes, verifyDependencyMetadata, warm-avd-cache]
     if: |
       always() &&
       needs.ktlintCheck.result == 'success' &&
+      needs.detect-dependency-changes.result == 'success' &&
       (needs.verifyDependencyMetadata.result == 'success' || needs.verifyDependencyMetadata.result == 'skipped') &&
       needs.warm-avd-cache.result == 'success'
     runs-on: ubuntu-latest
