@@ -10,7 +10,8 @@ internal fun Project.configurePitest() {
     applyPlugin("pitest")
     extensions.configure<PitestPluginExtension> {
         junit5PluginVersion.set("1.2.3")
-        avoidCallsTo.set(setOf("kotlin.jvm.internal"))
+        // Without the Arcmutate Kotlin plugin PIT also mutates coroutine code the compiler generates, which no test can kill.
+        avoidCallsTo.set(setOf("kotlin.jvm.internal", "kotlin.ResultKt"))
         mutators.set(setOf("STRONGER"))
         targetClasses.set(setOf("com.kape.*"))
         targetTests.set(setOf("com.kape.*"))
