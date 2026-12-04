@@ -3,43 +3,134 @@ package com.kape.account.data
 import com.kape.account.domain.LoginResult
 import com.privateinternetaccess.account.AccountRequestError
 import com.privateinternetaccess.account.AndroidAccountAPI
+import io.mockk.MockKStubScope
+import io.mockk.every
+import io.mockk.justRun
+import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import java.lang.reflect.Proxy
 
+private typealias ErrorsCallback = (List<AccountRequestError>) -> Unit
+
+@OptIn(ExperimentalCoroutinesApi::class)
 internal class AccountAuthenticationRepositoryTest {
-    private val api = FakeAuthenticationAccountApi()
+    private val api = mockk<AndroidAccountAPI>()
     private val repository = AccountAuthenticationRepository(api)
+    private var apiToken: String? = null
+    private var vpnToken: String? = null
+
+    @BeforeEach
+    fun setUp() {
+        every { api.apiToken() } answers { apiToken }
+        every { api.vpnToken() } answers { vpnToken }
+    }
+
+    private fun loadsTokens(
+        api: String?,
+        vpn: String?,
+    ) {
+        every { this@AccountAuthenticationRepositoryTest.api.loadPersistedTokens(any()) } answers {
+            apiToken = api
+            vpnToken = vpn
+            firstArg<() -> Unit>()()
+        }
+    }
+
+    private fun MockKStubScope<Unit, Unit>.repliesWith(vararg errors: AccountRequestError) =
+        answers { lastArg<ErrorsCallback>()(errors.toList()) }
 
     @Test
     fun `is logged in from cached tokens without loading them`() =
         runTest {
-            api.apiToken = "api"
-            api.vpnToken = "vpn"
+            apiToken = "api"
+            vpnToken = "vpn"
 
             assertTrue(repository.isLoggedIn())
-            assertEquals(emptyList<String>(), api.calls)
+            verify(exactly = 0) { api.loadPersistedTokens(any()) }
         }
 
     @Test
     fun `loads the stored tokens after a cold start`() =
         runTest {
-            api.onLoadPersistedTokens = {
-                api.apiToken = "api"
-                api.vpnToken = "vpn"
-            }
+            loadsTokens(api = "api", vpn = "vpn")
 
             assertTrue(repository.isLoggedIn())
-            assertEquals(listOf("loadPersistedTokens"), api.calls)
+            verify(exactly = 1) { api.loadPersistedTokens(any()) }
+        }
+
+    @Test
+    fun `waits for the stored tokens to finish loading`() =
+        runTest {
+            val loaded = slot<() -> Unit>()
+            justRun { api.loadPersistedTokens(capture(loaded)) }
+            val loggedIn = async { repository.isLoggedIn() }
+            runCurrent()
+
+            apiToken = "api"
+            vpnToken = "vpn"
+            loaded.captured()
+
+            assertTrue(loggedIn.await())
+        }
+
+    @Test
+    fun `stops checking the tokens when cancelled while loading them`() =
+        runTest {
+            val loaded = slot<() -> Unit>()
+            justRun { api.loadPersistedTokens(capture(loaded)) }
+            val loggedIn = async { repository.isLoggedIn() }
+            runCurrent()
+
+            loggedIn.cancel()
+            runCurrent()
+
+            assertTrue(loggedIn.isCompleted)
+            loaded.captured()
+            verify(exactly = 1) { api.apiToken() }
+        }
+
+    @Test
+    fun `waits for the account server to answer`() =
+        runTest {
+            val callback = slot<ErrorsCallback>()
+            justRun { api.loginWithCredentials("user", "secret", capture(callback)) }
+            val result = async { repository.loginWithCredentials("user", "secret") }
+            runCurrent()
+
+            assertFalse(result.isCompleted)
+            callback.captured(listOf(AccountRequestError(503, "down")))
+
+            val unavailable = result.await() as LoginResult.ServiceUnavailable
+            assertEquals(503, unavailable.code)
+            assertEquals("down", unavailable.message)
+        }
+
+    @Test
+    fun `a cancelled request stops waiting for the account server`() =
+        runTest {
+            justRun { api.logout(any()) }
+            val result = async { repository.logout() }
+            runCurrent()
+
+            result.cancel()
+            runCurrent()
+
+            assertTrue(result.isCompleted)
         }
 
     @Test
     fun `is not logged in when a token is still missing after loading`() =
         runTest {
-            api.onLoadPersistedTokens = { api.apiToken = "api" }
+            loadsTokens(api = "api", vpn = null)
 
             assertFalse(repository.isLoggedIn())
         }
@@ -47,117 +138,85 @@ internal class AccountAuthenticationRepositoryTest {
     @Test
     fun `is not logged in with an empty token`() =
         runTest {
-            api.apiToken = ""
-            api.vpnToken = "vpn"
+            loadsTokens(api = "", vpn = "vpn")
 
             assertFalse(repository.isLoggedIn())
         }
 
     @Test
+    fun `is not logged in with an empty vpn token`() =
+        runTest {
+            loadsTokens(api = "api", vpn = "")
+
+            assertFalse(repository.isLoggedIn())
+        }
+
+    @Test
+    fun `loads the stored tokens when only one is cached`() =
+        runTest {
+            apiToken = "api"
+            loadsTokens(api = "api", vpn = "vpn")
+
+            assertTrue(repository.isLoggedIn())
+            verify(exactly = 1) { api.loadPersistedTokens(any()) }
+        }
+
+    @Test
+    fun `logs in with credentials`() =
+        runTest {
+            every { api.loginWithCredentials("user", "secret", any()) }.repliesWith()
+
+            assertEquals(LoginResult.Success, repository.loginWithCredentials("user", "secret"))
+        }
+
+    @Test
     fun `logs in with credentials and maps the account errors`() =
         runTest {
-            api.errors = listOf(AccountRequestError(401, "unauthorized"))
+            every { api.loginWithCredentials("user", "secret", any()) }.repliesWith(AccountRequestError(401, "unauthorized"))
 
             assertEquals(LoginResult.Failed, repository.loginWithCredentials("user", "secret"))
-            assertEquals(listOf("loginWithCredentials(user, secret)"), api.calls)
         }
 
     @Test
     fun `requests a login link`() =
         runTest {
+            every { api.loginLink("me@example.com", any()) }.repliesWith()
+
             assertEquals(LoginResult.Success, repository.requestLoginLink("me@example.com"))
-            assertEquals(listOf("loginLink(me@example.com)"), api.calls)
+        }
+
+    @Test
+    fun `requesting a login link maps the account errors`() =
+        runTest {
+            every { api.loginLink("me@example.com", any()) }.repliesWith(AccountRequestError(429, "throttled"))
+
+            assertEquals(LoginResult.Throttled, repository.requestLoginLink("me@example.com"))
         }
 
     @Test
     fun `logs in with a Google Play receipt`() =
         runTest {
-            api.errors = listOf(AccountRequestError(402, "expired"))
+            every { api.loginWithReceipt("google_play", "token", "yearly", "com.kape.vpn", any()) }
+                .repliesWith(AccountRequestError(402, "expired"))
 
             assertEquals(LoginResult.Expired, repository.loginWithReceipt("token", "yearly", "com.kape.vpn"))
-            assertEquals(listOf("loginWithReceipt(google_play, token, yearly, com.kape.vpn)"), api.calls)
         }
 
     @Test
     fun `logs in with a login link token by migrating it`() =
         runTest {
-            api.errors = listOf(AccountRequestError(503, "down"))
+            every { api.migrateApiToken("abc", any()) }.repliesWith(AccountRequestError(503, "down"))
 
             assertEquals(LoginResult.ServiceUnavailable(503, "down"), repository.loginWithToken("abc"))
-            assertEquals(listOf("migrateApiToken(abc)"), api.calls)
         }
 
     @Test
     fun `logout succeeds only without errors`() =
         runTest {
+            every { api.logout(any()) }.repliesWith()
             assertTrue(repository.logout())
 
-            api.errors = listOf(AccountRequestError(500, "error"))
-
+            every { api.logout(any()) }.repliesWith(AccountRequestError(500, "error"))
             assertFalse(repository.logout())
         }
 }
-
-private class FakeAuthenticationAccountApi : AndroidAccountAPI by unsupported() {
-    var apiToken: String? = null
-    var vpnToken: String? = null
-    var errors = emptyList<AccountRequestError>()
-    var onLoadPersistedTokens: () -> Unit = {}
-    val calls = mutableListOf<String>()
-
-    override fun apiToken() = apiToken
-
-    override fun vpnToken() = vpnToken
-
-    override fun loadPersistedTokens(callback: () -> Unit) {
-        calls += "loadPersistedTokens"
-        onLoadPersistedTokens()
-        callback()
-    }
-
-    override fun loginWithCredentials(
-        username: String,
-        password: String,
-        callback: (List<AccountRequestError>) -> Unit,
-    ) {
-        calls += "loginWithCredentials($username, $password)"
-        callback(errors)
-    }
-
-    override fun loginLink(
-        email: String,
-        callback: (List<AccountRequestError>) -> Unit,
-    ) {
-        calls += "loginLink($email)"
-        callback(errors)
-    }
-
-    override fun loginWithReceipt(
-        store: String,
-        token: String,
-        productId: String,
-        applicationPackage: String,
-        callback: (List<AccountRequestError>) -> Unit,
-    ) {
-        calls += "loginWithReceipt($store, $token, $productId, $applicationPackage)"
-        callback(errors)
-    }
-
-    override fun migrateApiToken(
-        apiToken: String,
-        callback: (List<AccountRequestError>) -> Unit,
-    ) {
-        calls += "migrateApiToken($apiToken)"
-        callback(errors)
-    }
-
-    override fun logout(callback: (List<AccountRequestError>) -> Unit) {
-        callback(errors)
-    }
-}
-
-private fun unsupported(): AndroidAccountAPI =
-    Proxy.newProxyInstance(
-        AndroidAccountAPI::class.java.classLoader,
-        arrayOf(AndroidAccountAPI::class.java),
-    ) { _, method, _ -> throw UnsupportedOperationException(method.name) } as AndroidAccountAPI

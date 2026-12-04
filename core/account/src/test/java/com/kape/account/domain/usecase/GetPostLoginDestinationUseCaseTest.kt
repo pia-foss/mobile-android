@@ -4,6 +4,8 @@ import com.kape.contracts.PermissionStatus
 import com.kape.data.Connection
 import com.kape.data.NotificationPermission
 import com.kape.data.VpnPermission
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -12,10 +14,9 @@ internal class GetPostLoginDestinationUseCaseTest {
         vpnProfileInstalled: Boolean,
         notificationsAllowed: Boolean,
     ) = GetPostLoginDestinationUseCase(
-        object : PermissionStatus {
-            override fun isVpnProfileInstalled() = vpnProfileInstalled
-
-            override fun areNotificationsAllowed() = notificationsAllowed
+        mockk<PermissionStatus> {
+            every { isVpnProfileInstalled() } returns vpnProfileInstalled
+            every { areNotificationsAllowed() } returns notificationsAllowed
         },
     )()
 
