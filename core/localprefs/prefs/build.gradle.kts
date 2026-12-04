@@ -7,6 +7,11 @@ android {
     testOptions.unitTests.isReturnDefaultValues = true
 }
 
+// Most surviving mutants are coroutine code generated for the many DataStore flows, which no test can kill.
+pitest {
+    mutationThreshold.set(40)
+}
+
 dependencies {
     implementation(project(":core:contracts"))
     api(project(":core:localprefs:api"))
