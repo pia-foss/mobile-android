@@ -115,9 +115,9 @@ class ConnectionPrefs(
 
     override suspend fun getSelectedVpnServerNow(): VpnServer? = getSelectedVpnServer().first()
 
-    suspend fun getGatewayNow(): String = getGateway().first()
+    override suspend fun getGatewayNow(): String = getGateway().first()
 
-    suspend fun getPortBindingInfoNow(): PortBindInformation? = getPortBindingInfo().first()
+    override suspend fun getPortBindingInfoNow(): PortBindInformation? = getPortBindingInfo().first()
 
     suspend fun getClientIpNow(): String = getClientIp().first()
 
@@ -141,7 +141,7 @@ class ConnectionPrefs(
 
     suspend fun clearGateway() = setGateway("")
 
-    suspend fun setPortBindingInformation(info: PortBindInformation?) {
+    override suspend fun setPortBindingInformation(info: PortBindInformation?) {
         dataStore.edit { it[PORT_BINDING_INFO] = Json.encodeToString(info) }
     }
 

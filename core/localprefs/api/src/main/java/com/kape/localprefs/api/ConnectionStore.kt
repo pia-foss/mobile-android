@@ -1,5 +1,6 @@
 package com.kape.localprefs.api
 
+import com.kape.connection.model.PortBindInformation
 import com.kape.connection.model.QuickConnectServer
 import com.kape.data.vpnserver.VpnServer
 import kotlinx.coroutines.flow.Flow
@@ -12,6 +13,10 @@ interface ConnectionStore {
 
     fun observeSelectedVpnServer(): Flow<VpnServer?>
 
+    suspend fun getGatewayNow(): String
+
+    suspend fun getPortBindingInfoNow(): PortBindInformation?
+
     val proxyPort: StateFlow<String>
 
     val quickConnectServers: StateFlow<List<QuickConnectServer>>
@@ -19,4 +24,6 @@ interface ConnectionStore {
     suspend fun setDisconnectedByUser(byUser: Boolean)
 
     suspend fun setProxyPort(port: String?)
+
+    suspend fun setPortBindingInformation(info: PortBindInformation?)
 }
