@@ -11,9 +11,7 @@ internal class CommonNameVerifier(
     fun matches(
         endpoint: String,
         commonName: String?,
-    ): Boolean =
-        commonName != null &&
-            knownEndpoints.any { it.endpoint == endpoint && it.commonName == commonName }
+    ): Boolean = commonName != null && EndpointIdentity(endpoint, commonName) in knownEndpoints
 }
 
 internal fun commonNameOf(principal: X500Principal): String? =
