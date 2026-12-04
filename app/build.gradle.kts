@@ -21,7 +21,6 @@ configure<ApplicationExtension> {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments +=
             mapOf(
-                "clearPackageData" to "true",
                 "PIA_VALID_USERNAME" to System.getenv("PIA_VALID_USERNAME").orEmpty(),
                 "PIA_VALID_PASSWORD" to System.getenv("PIA_VALID_PASSWORD").orEmpty(),
                 "PIA_VALID_DIP_TOKEN" to System.getenv("PIA_VALID_DIP_TOKEN").orEmpty(),

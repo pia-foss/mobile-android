@@ -1,20 +1,18 @@
 package com.kape.connection.customization
 
-import com.kape.connection.domain.usecase.ObserveScreenElementsUseCase
-import com.kape.connection.domain.usecase.ScreenElements
+import com.kape.connection.domain.usecase.GetCustomizationElementsUseCase
 import com.kape.contracts.Router
 import com.kape.customization.data.Element
 import com.kape.localprefs.api.CustomizationStore
 import com.kape.localprefs.data.customization.ScreenElement
+import io.mockk.coEvery
 import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
-import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -40,8 +38,8 @@ internal class CustomizationViewModelTest {
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(StandardTestDispatcher())
-        val observe = mockk<ObserveScreenElementsUseCase> { every { this@mockk() } returns flowOf(ScreenElements(elements, elements)) }
-        viewModel = CustomizationViewModel(observe, prefs, router)
+        val getElements = mockk<GetCustomizationElementsUseCase> { coEvery { this@mockk() } returns elements }
+        viewModel = CustomizationViewModel(getElements, prefs, router)
     }
 
     @AfterEach

@@ -1,5 +1,6 @@
 package e2e
 
+import android.content.Intent
 import android.graphics.Rect
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -25,6 +26,9 @@ const val INVALID = "invalid"
 const val PROTECTED = "Protected"
 const val TIMEOUT = 5000L
 const val LONG_TIMEOUT = 10000L
+
+// The splash screen waits for a feature flag refresh, which can take around 10s on an emulator.
+const val APP_START_TIMEOUT = 30000L
 private const val DRAWER_SETTLE_POLL_MS = 200L
 
 const val NETWORK_TRANSITION_TIMEOUT = 20000L
@@ -58,6 +62,8 @@ object Dip {
     const val ACTIVATE_BUTTON = ":DedicatedIPScreen:activate_button"
     const val FLAG = ":DedicatedIPScreen:dip_flag"
     const val SERVER_NAME = ":DedicatedIPScreen:dip_server_name"
+    const val REMOVE_BUTTON = ":DedicatedIPScreen:dip_remove_button"
+    const val REMOVE_CONFIRM_BUTTON = ":DedicatedIPScreen:dip_remove_confirm_button"
 }
 
 object Login {
@@ -186,17 +192,47 @@ object SideMenu {
     const val USERNAME = ":SideMenu:Username"
 }
 
-fun reachLogin() =
+// App data is kept between tests so the login survives. The orchestrator gives each test a new
+// process (dropping any VPN connection), and CLEAR_TASK stops the app from restoring the previous
+// test's back stack. Returns whether the user is already logged in.
+private fun launchApp(): Boolean {
+    var loggedIn = false
     uiAutomator {
         device.executeShellCommand("appops set ${BuildConfig.APPLICATION_ID} ACTIVATE_VPN allow")
-        startApp(BuildConfig.APPLICATION_ID)
-        onElement(timeoutMs = LONG_TIMEOUT) { viewIdResourceName == Consent.NO_THANKS_BUTTON }.click()
+        startApp(
+            BuildConfig.APPLICATION_ID,
+            listOf(Intent.FLAG_ACTIVITY_NEW_TASK, Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        )
+        val startScreens =
+            listOf(Main.CONNECT_BUTTON, Consent.NO_THANKS_BUTTON, SignUp.LOGIN_BUTTON)
+                .joinToString("|") { Pattern.quote(it) }
+        device.wait(Until.hasObject(By.res(Pattern.compile(startScreens))), APP_START_TIMEOUT)
+        loggedIn = device.hasObject(By.res(Main.CONNECT_BUTTON))
+    }
+    return loggedIn
+}
+
+fun logout() =
+    uiAutomator {
+        openSideMenu()
+        onElement { viewIdResourceName == SideMenu.LOGOUT_BUTTON }.click()
+        onElement { viewIdResourceName == SideMenu.LOGOUT_DIALOG_CONFIRM_BUTTON }.click()
+    }
+
+private fun openLoginScreen() =
+    uiAutomator {
+        onElementOrNull(LONG_TIMEOUT) { viewIdResourceName == Consent.NO_THANKS_BUTTON }?.click()
         onElement(timeoutMs = LONG_TIMEOUT) { viewIdResourceName == SignUp.LOGIN_BUTTON }.click()
     }
 
-fun login() =
+fun reachLogin() =
     uiAutomator {
-        reachLogin()
+        if (launchApp()) logout()
+        openLoginScreen()
+    }
+
+private fun enterCredentials() =
+    uiAutomator {
         onElement { viewIdResourceName == Login.USERNAME_FIELD }.text =
             TestCredentials.username
         onElement { viewIdResourceName == Login.PASSWORD_FIELD }.text =
@@ -206,21 +242,32 @@ fun login() =
         onElementOrNull(TIMEOUT) { viewIdResourceName == Login.ANDROID_OK_BUTTON }?.click()
         onElementOrNull(TIMEOUT) { viewIdResourceName == Login.APP_ALLOW_NOTIFICATIONS }?.click()
         onElementOrNull(TIMEOUT) { viewIdResourceName == Login.ANDROID_ALLOW_NOTIFICATIONS }?.click()
+    }
+
+fun login() =
+    uiAutomator {
+        if (!launchApp()) {
+            openLoginScreen()
+            enterCredentials()
+        }
     }
 
 fun loginFromCurrent() =
     uiAutomator {
         onElement { viewIdResourceName == SignUp.LOGIN_BUTTON }.click()
-        onElement { viewIdResourceName == Login.USERNAME_FIELD }.text =
-            TestCredentials.username
-        onElement { viewIdResourceName == Login.PASSWORD_FIELD }.text =
-            TestCredentials.password
-        onElement { viewIdResourceName == Login.LOGIN_BUTTON }.click()
-        onElementOrNull(TIMEOUT) { viewIdResourceName == Login.VPN_PROFILE_OK_BUTTON }?.click()
-        onElementOrNull(TIMEOUT) { viewIdResourceName == Login.ANDROID_OK_BUTTON }?.click()
-        onElementOrNull(TIMEOUT) { viewIdResourceName == Login.APP_ALLOW_NOTIFICATIONS }?.click()
-        onElementOrNull(TIMEOUT) { viewIdResourceName == Login.ANDROID_ALLOW_NOTIFICATIONS }?.click()
+        enterCredentials()
     }
+
+// Settings persist between tests, so set toggles to a state instead of flipping them. Screens show
+// the default value until the stored one loads, so let the UI settle before reading it.
+fun setToggle(
+    viewId: String,
+    on: Boolean,
+) = uiAutomator {
+    val toggle = onElement { viewIdResourceName == viewId }
+    device.waitForIdle()
+    if (toggle.isChecked != on) toggle.click()
+}
 
 fun assertConnected(timeoutMs: Long = LONG_TIMEOUT) =
     uiAutomator {
@@ -284,12 +331,12 @@ fun selectTransport(transportButton: String) =
         closeSettings()
     }
 
-fun toggleGeoLocatedServers() =
+fun setGeoLocatedServers(enabled: Boolean) =
     uiAutomator {
         openSideMenu()
         onElement { viewIdResourceName == SideMenu.SETTINGS_BUTTON }.click()
         onElement { viewIdResourceName == Settings.GENERAL_BUTTON }.click()
-        onElement { viewIdResourceName == GeneralSettings.GEO_SERVERS_TOGGLE }.click()
+        setToggle(GeneralSettings.GEO_SERVERS_TOGGLE, enabled)
         returnToConnectionScreen()
     }
 
@@ -325,10 +372,12 @@ fun disconnect() =
 private fun enableCustomizationElement(visibilityToggle: String) =
     uiAutomator {
         onElement { viewIdResourceName == Main.REORDER_BUTTON }.click()
-        onElement { viewIdResourceName == Customization.ELEMENTS_LIST }
-            .scrollToElement(Direction.DOWN, timeoutMs = LONG_TIMEOUT) {
-                viewIdResourceName == visibilityToggle
-            }.click()
+        val toggle =
+            onElement { viewIdResourceName == Customization.ELEMENTS_LIST }
+                .scrollToElement(Direction.DOWN, timeoutMs = LONG_TIMEOUT) {
+                    viewIdResourceName == visibilityToggle
+                }
+        if (!toggle.isChecked) toggle.click()
         onElement { viewIdResourceName == Customization.SAVE_BUTTON }.click()
         device.waitForIdle()
     }
@@ -370,9 +419,10 @@ private fun scrollConnectionScreenToElement(targetViewId: String) =
         }
     }
 
+// Scrolls to the tile's last row, so the whole tile is on screen even below other tiles.
 fun scrollToConnectionInfoTile() =
     uiAutomator {
-        scrollConnectionScreenToElement(ConnectionInfoTile.CONNECTION)
+        scrollConnectionScreenToElement(ConnectionInfoTile.HANDSHAKE)
     }
 
 fun scrollToTrafficTile() =
@@ -392,9 +442,35 @@ fun enableAutomation() =
         openSideMenu()
         onElement { viewIdResourceName == SideMenu.SETTINGS_BUTTON }.click()
         onElement { viewIdResourceName == Settings.AUTOMATION_BUTTON }.click()
-        onElement { viewIdResourceName == Automation.ENABLE_TOGGLE }.click()
+        setToggle(Automation.ENABLE_TOGGLE, true)
 
         onElementOrNull(TIMEOUT) { viewIdResourceName == Automation.MANAGE_AUTOMATION }?.click()
+    }
+
+fun disableAutomation() =
+    uiAutomator {
+        returnToConnectionScreen()
+        openSideMenu()
+        onElement { viewIdResourceName == SideMenu.SETTINGS_BUTTON }.click()
+        onElement { viewIdResourceName == Settings.AUTOMATION_BUTTON }.click()
+        setToggle(Automation.ENABLE_TOGGLE, false)
+        returnToConnectionScreen()
+    }
+
+fun openDedicatedIpWithoutActiveDip() =
+    uiAutomator {
+        openSideMenu()
+        onElement { viewIdResourceName == SideMenu.DEDICATED_IP }.click()
+        removeDipIfActive()
+    }
+
+fun removeDipIfActive() =
+    uiAutomator {
+        onElementOrNull(TIMEOUT) { viewIdResourceName == Dip.REMOVE_BUTTON }?.let {
+            it.click()
+            onElement { viewIdResourceName == Dip.REMOVE_CONFIRM_BUTTON }.click()
+        }
+        onElement(timeoutMs = LONG_TIMEOUT) { viewIdResourceName == Dip.FIELD }
     }
 
 fun setNetworkRuleBehavior(

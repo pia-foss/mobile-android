@@ -25,6 +25,8 @@ interface SettingsStore {
 
     suspend fun getOpenVpnSettingsNow(): OpenVpnSettings
 
+    suspend fun getSelectedObfuscationOptionNow(): ObfuscationOptions
+
     suspend fun getSelectedProtocolNow(): VpnProtocols
 
     suspend fun getVpnExcludedAppsNow(): List<String>
@@ -56,6 +58,8 @@ interface SettingsStore {
     val isPortForwardingEnabled: StateFlow<Boolean>
 
     val isShadowsocksObfuscationEnabled: StateFlow<Boolean>
+
+    suspend fun isShadowsocksObfuscationEnabledNow(): Boolean
 
     val isShowGeoLocatedServersEnabled: StateFlow<Boolean>
 

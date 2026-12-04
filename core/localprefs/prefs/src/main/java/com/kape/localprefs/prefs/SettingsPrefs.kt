@@ -256,7 +256,9 @@ class SettingsPrefs(
 
     override suspend fun getExternalProxyAppPackageNameNow(): String = getExternalProxyAppPackageName().first()
 
-    suspend fun isShadowsocksObfuscationEnabledNow(): Boolean = getShadowsocksObfuscationEnabled().first()
+    override suspend fun isShadowsocksObfuscationEnabledNow(): Boolean = getShadowsocksObfuscationEnabled().first()
+
+    override suspend fun getSelectedObfuscationOptionNow(): ObfuscationOptions = getSelectedObfuscationOption().first()
 
     suspend fun isConnectOnAppUpdateEnabledNow(): Boolean = getConnectOnAppUpdateEnabled().first()
 
