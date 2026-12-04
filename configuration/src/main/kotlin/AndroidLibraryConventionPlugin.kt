@@ -12,5 +12,6 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
             applyPlugin("koin-compiler")
             applyPlugin("junit5")
             configureKover()
+            configurePitest()
         }
 }
