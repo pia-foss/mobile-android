@@ -2,8 +2,8 @@ package com.kape.portforwarding.data
 
 import com.kape.data.portforwarding.PortForwardingStatus
 import com.kape.data.vpnserver.VpnServer
-import com.kape.localprefs.prefs.ConnectionPrefs
-import com.kape.localprefs.prefs.SettingsPrefs
+import com.kape.localprefs.api.ConnectionStore
+import com.kape.localprefs.api.SettingsStore
 import com.kape.network.pinning.EndpointIdentity
 import com.kape.portforwarding.domain.PortForwardingApi
 import com.kape.settings.data.Transport
@@ -22,8 +22,8 @@ private const val MIN_EXPIRATION_DAYS = 7
 @Singleton
 class PortForwardingManager(
     private val api: PortForwardingApi,
-    private val connectionPrefs: ConnectionPrefs,
-    private val settingsPrefs: SettingsPrefs,
+    private val connectionPrefs: ConnectionStore,
+    private val settingsPrefs: SettingsStore,
 ) {
     private val _portForwardingStatus = MutableStateFlow<PortForwardingStatus>(PortForwardingStatus.NoPortForwarding)
     val portForwardingStatus: StateFlow<PortForwardingStatus> = _portForwardingStatus.asStateFlow()
@@ -91,7 +91,7 @@ class PortForwardingManager(
         }
 
     private fun daysLeft(expirationDate: String): Long {
-        val expires = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).parse(expirationDate) ?: return 0
+        val expires = runCatching { SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).parse(expirationDate) }.getOrNull() ?: return 0
         return TimeUnit.DAYS.convert(expires.time - Date().time, TimeUnit.MILLISECONDS)
     }
 }
