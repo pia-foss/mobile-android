@@ -50,20 +50,20 @@ class ShadowsocksRegionPrefs(
 
     suspend fun getShadowsocksServersNow(): List<ShadowsocksServer> = getShadowsocksServers().first()
 
-    suspend fun setSelectShadowsocksServer(shadowsocksServer: ShadowsocksServer) {
+    override suspend fun setSelectShadowsocksServer(shadowsocksServer: ShadowsocksServer) {
         dataStore.edit { it[SHADOWSOCKS_SELECTED_SERVER] = Json.encodeToString(shadowsocksServer) }
     }
 
-    suspend fun setShadowsocksServers(shadowsocksServers: List<ShadowsocksServer>) {
+    override suspend fun setShadowsocksServers(shadowsocksServers: List<ShadowsocksServer>) {
         dataStore.edit { it[SHADOWSOCKS_SERVERS] = Json.encodeToString(shadowsocksServers) }
     }
 
-    fun getSelectedShadowsocksServer(): Flow<ShadowsocksServer?> =
+    override fun getSelectedShadowsocksServer(): Flow<ShadowsocksServer?> =
         dataStore.data.map { prefs ->
             prefs[SHADOWSOCKS_SELECTED_SERVER]?.let { Json.decodeFromString(it) }
         }
 
-    fun getShadowsocksServers(): Flow<List<ShadowsocksServer>> =
+    override fun getShadowsocksServers(): Flow<List<ShadowsocksServer>> =
         dataStore.data.map { prefs ->
             prefs[SHADOWSOCKS_SERVERS]?.let { Json.decodeFromString(it) } ?: emptyList()
         }

@@ -219,6 +219,18 @@ internal class VpnRegionMappersTest {
         assertFalse(vpnServer("de").withDedicatedIp(dip(ip = null, cn = "dip-cn")).isDedicatedIp)
     }
 
+    @Test
+    fun `a dedicated IP with an empty address is not marked as dedicated`() {
+        assertFalse(vpnServer("de").withDedicatedIp(dip(ip = "", cn = "dip-cn")).isDedicatedIp)
+    }
+
+    @Test
+    fun `drops WireGuard for a dedicated IP when the region has no WireGuard endpoint`() {
+        val region = vpnServer("de").copy(endpoints = mapOf(ServerGroup.WIREGUARD to emptyList()))
+
+        assertEquals(emptyList<ServerEndpointDetails>(), region.withDedicatedIp(dedicatedIp("de")).endpoints[ServerGroup.WIREGUARD])
+    }
+
     private fun dip(
         ip: String?,
         cn: String?,

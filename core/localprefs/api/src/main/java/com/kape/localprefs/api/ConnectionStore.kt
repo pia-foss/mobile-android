@@ -17,6 +17,8 @@ interface ConnectionStore {
 
     suspend fun getPortBindingInfoNow(): PortBindInformation?
 
+    val selectedVpnServer: StateFlow<VpnServer?>
+
     val proxyPort: StateFlow<String>
 
     val quickConnectServers: StateFlow<List<QuickConnectServer>>

@@ -11,7 +11,7 @@ dependencies {
     implementation(project(":core:contracts"))
     implementation(libs.bundles.serialization.bundle)
     implementation(libs.coroutines.android)
-    implementation(project(":core:localprefs:prefs"))
+    implementation(project(":core:localprefs:api"))
     implementation(libs.mobile.shared.regions)
 
     implementation(platform(libs.koin.bom))
@@ -22,4 +22,5 @@ dependencies {
     testImplementation(libs.bundles.junit5.bundle)
     testRuntimeOnly(libs.bundles.junit5.runtime.bundle)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockk)
 }

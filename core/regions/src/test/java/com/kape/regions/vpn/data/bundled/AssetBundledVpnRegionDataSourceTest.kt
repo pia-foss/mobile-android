@@ -3,6 +3,9 @@ package com.kape.regions.vpn.data.bundled
 import com.kape.data.vpnserver.VpnServer.ServerGroup
 import com.kape.regions.common.data.AssetReader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
@@ -73,6 +76,33 @@ internal class AssetBundledVpnRegionDataSourceTest {
             content = SIGNED_REGIONS
             assertEquals(listOf("de"), fakeAssetDataSource.getRegions().servers.map { it.key })
             assertEquals(2, reads.size)
+        }
+
+    @Test
+    fun `concurrent first reads on a background dispatcher share one read`() =
+        runTest {
+            val dataSource =
+                AssetBundledVpnRegionDataSource(
+                    AssetReader {
+                        reads += it
+                        SIGNED_REGIONS
+                    },
+                    StandardTestDispatcher(testScheduler),
+                )
+
+            val (first, second) = List(2) { async { dataSource.getRegions() } }.awaitAll()
+
+            assertSame(first, second)
+            assertEquals(1, reads.size)
+        }
+
+    @Test
+    fun `propagates a failed read on a background dispatcher`() =
+        runTest {
+            val failure = IllegalStateException("failed")
+            val dataSource = AssetBundledVpnRegionDataSource(AssetReader { throw failure }, StandardTestDispatcher(testScheduler))
+
+            assertEquals(failure.message, runCatching { dataSource.getRegions() }.exceptionOrNull()?.message)
         }
 
     private companion object {

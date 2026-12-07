@@ -56,7 +56,7 @@ class ConnectionPrefs(
         getVpnIp().stateIn(scope, SharingStarted.WhileSubscribed(waitTime), NO_IP)
 
     // Eagerly: MetaEndpointsProvider reads .value from synchronous KAPE library callbacks.
-    val selectedVpnServer: StateFlow<VpnServer?> =
+    override val selectedVpnServer: StateFlow<VpnServer?> =
         getSelectedVpnServer().stateIn(scope, SharingStarted.Eagerly, null)
     val lastSnoozeEndTime: StateFlow<Long> =
         getLastSnoozeEndTime().stateIn(scope, SharingStarted.WhileSubscribed(waitTime), 0L)

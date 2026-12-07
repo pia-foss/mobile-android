@@ -7,8 +7,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 internal class ObserveSelectedShadowsocksServerUseCaseTest {
     private val repository = FakeShadowsocksRegionRepository()
@@ -24,9 +27,11 @@ internal class ObserveSelectedShadowsocksServerUseCaseTest {
             assertEquals(updated, useCase().first())
         }
 
-    @Test
-    fun `picks and saves the first server when the user never picked one`() =
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `picks and saves the first server when the user never picked one`(savingSuspends: Boolean) =
         runTest {
+            repository.savingSuspends = savingSuspends
             val first = server(host = "1.1.1.1")
             repository.servers.value = listOf(first, server(host = "2.2.2.2"))
 
@@ -49,6 +54,7 @@ internal class ObserveSelectedShadowsocksServerUseCaseTest {
 private class FakeShadowsocksRegionRepository : ShadowsocksRegionRepository {
     val servers = MutableStateFlow<List<ShadowsocksServer>>(emptyList())
     val selected = MutableStateFlow<ShadowsocksServer?>(null)
+    var savingSuspends = false
 
     override fun observeServers(): Flow<List<ShadowsocksServer>> = servers
 
@@ -57,6 +63,7 @@ private class FakeShadowsocksRegionRepository : ShadowsocksRegionRepository {
     override fun observeSelectedServer(): Flow<ShadowsocksServer?> = selected
 
     override suspend fun selectServer(server: ShadowsocksServer) {
+        if (savingSuspends) yield()
         selected.value = server
     }
 }

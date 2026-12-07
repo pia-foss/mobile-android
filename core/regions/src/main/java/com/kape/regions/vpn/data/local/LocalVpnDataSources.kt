@@ -1,8 +1,8 @@
 package com.kape.regions.vpn.data.local
 
 import com.kape.data.vpnserver.VpnServer
-import com.kape.localprefs.prefs.ConnectionPrefs
-import com.kape.localprefs.prefs.DipPrefs
+import com.kape.localprefs.api.ConnectionStore
+import com.kape.localprefs.api.DipStore
 import com.privateinternetaccess.account.model.response.DedicatedIPInformationResponse.DedicatedIPInformation
 import kotlinx.coroutines.flow.Flow
 import org.koin.core.annotation.Singleton
@@ -13,9 +13,9 @@ internal fun interface DedicatedIpDataSource {
 
 @Singleton(binds = [DedicatedIpDataSource::class])
 internal class PrefsDedicatedIpDataSource(
-    private val dipPrefs: DipPrefs,
+    private val dipStore: DipStore,
 ) : DedicatedIpDataSource {
-    override fun observeDedicatedIps(): Flow<List<DedicatedIPInformation>> = dipPrefs.dedicatedIps
+    override fun observeDedicatedIps(): Flow<List<DedicatedIPInformation>> = dipStore.dedicatedIps
 }
 
 internal fun interface SelectedVpnServerDataSource {
@@ -24,7 +24,7 @@ internal fun interface SelectedVpnServerDataSource {
 
 @Singleton(binds = [SelectedVpnServerDataSource::class])
 internal class PrefsSelectedVpnServerDataSource(
-    private val connectionPrefs: ConnectionPrefs,
+    private val connectionStore: ConnectionStore,
 ) : SelectedVpnServerDataSource {
-    override fun selectedServer(): VpnServer? = connectionPrefs.selectedVpnServer.value
+    override fun selectedServer(): VpnServer? = connectionStore.selectedVpnServer.value
 }

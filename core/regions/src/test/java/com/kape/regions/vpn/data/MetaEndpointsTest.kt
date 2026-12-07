@@ -1,5 +1,7 @@
 package com.kape.regions.vpn.data
 
+import com.kape.data.vpnserver.VpnServer
+import com.kape.data.vpnserver.VpnServerInfo
 import com.kape.regions.vpn.vpnServer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -30,6 +32,43 @@ internal class MetaEndpointsTest {
 
         assertEquals(2, endpoints.size)
         assertEquals(2, endpoints.map { it.endpoint }.distinct().size)
+    }
+
+    @Test
+    fun `ranks only regions with a positive numeric latency`() {
+        val servers =
+            listOf(
+                vpnServer("zero", latency = "0"),
+                vpnServer("broken", latency = "n/a"),
+                vpnServer("slow", latency = "300"),
+                vpnServer("fast", latency = "1"),
+            )
+
+        val endpoints = selectMetaEndpoints(servers, selected = null, random)
+
+        assertEquals(listOf("meta-fast", "meta-slow"), endpoints.map { it.endpoint })
+    }
+
+    @Test
+    fun `skips regions without a meta endpoint`() {
+        val noMeta = vpnServer("nometa", latency = "1").let { it.copy(endpoints = it.endpoints - VpnServer.ServerGroup.META) }
+        val servers = listOf(noMeta, vpnServer("ok", latency = "300"))
+
+        val endpoints = selectMetaEndpoints(servers, selected = noMeta, random)
+
+        assertEquals(listOf("meta-ok"), endpoints.map { it.endpoint })
+    }
+
+    @Test
+    fun `the provider uses the stored servers with their latencies and the selected server`() {
+        val store = VpnRegionStore()
+        store.regions.value =
+            VpnRegions(listOf(vpnServer("slow"), vpnServer("fast"), vpnServer("selected")), VpnServerInfo(), isBundled = false)
+        store.latencies.value = mapOf("slow" to 300L, "fast" to 20L, "selected" to 500L)
+
+        val endpoints = VpnMetaEndpointsProvider(store) { vpnServer("selected") }.metaEndpoints()
+
+        assertEquals(listOf("meta-selected", "meta-fast"), endpoints.map { it.endpoint })
     }
 
     @Test

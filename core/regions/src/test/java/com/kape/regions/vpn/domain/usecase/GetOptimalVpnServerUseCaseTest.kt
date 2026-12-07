@@ -27,4 +27,12 @@ internal class GetOptimalVpnServerUseCaseTest {
 
             assertEquals("fast", optimal.await().key)
         }
+
+    @Test
+    fun `picks from the current list without waiting when it is already known`() =
+        runTest {
+            val repository = FakeVpnRegionRepository(listOf(vpnServer("only", latency = "20")))
+
+            assertEquals("only", GetOptimalVpnServerUseCase(repository)().key)
+        }
 }
