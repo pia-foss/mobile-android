@@ -6,6 +6,11 @@ android {
     namespace = "com.kape.portforwarding"
 }
 
+// The surviving mutants are coroutine code the compiler generates around suspend calls, plus Ktor calls with no observable effect.
+pitest {
+    mutationThreshold.set(60)
+}
+
 dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:contracts"))
