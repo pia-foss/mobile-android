@@ -41,7 +41,7 @@ class DipPrefs(
     @Named(Qualifiers.IO_DISPATCHER) ioDispatcher: CoroutineDispatcher,
 ) : Prefs(context, "dip", appScope, ioDispatcher),
     DipStore {
-    val dedicatedIps: StateFlow<List<DedicatedIPInformationResponse.DedicatedIPInformation>> =
+    override val dedicatedIps: StateFlow<List<DedicatedIPInformationResponse.DedicatedIPInformation>> =
         getDedicatedIps().stateIn(scope, SharingStarted.WhileSubscribed(waitTime), emptyList())
     override val dedicatedIpPorts: Flow<List<Map<String, List<Int>>>> = getDedicatedIps().map { dips -> dips.map { it.ports } }
     val purchasedSignupDipToken: StateFlow<String> =

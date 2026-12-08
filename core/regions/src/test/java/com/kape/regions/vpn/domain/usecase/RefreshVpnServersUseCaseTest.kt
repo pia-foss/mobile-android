@@ -6,11 +6,19 @@ import com.kape.regions.vpn.domain.VpnRegionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-internal class RefreshVpnServersUseCaseTest {
-    private val repository = RecordingRepository()
+internal class ImmediateRefreshVpnServersUseCaseTest : RefreshVpnServersUseCaseTest(suspends = false)
+
+// Runs every case again with a repository that suspends, so the resumed paths of each suspend call are exercised too.
+internal class SuspendingRefreshVpnServersUseCaseTest : RefreshVpnServersUseCaseTest(suspends = true)
+
+internal abstract class RefreshVpnServersUseCaseTest(
+    suspends: Boolean,
+) {
+    private val repository = RecordingRepository(suspends)
     private val useCase = RefreshVpnServersUseCase(repository)
 
     @Test
@@ -52,7 +60,9 @@ internal class RefreshVpnServersUseCaseTest {
         }
 }
 
-private class RecordingRepository : VpnRegionRepository {
+private class RecordingRepository(
+    private val suspends: Boolean,
+) : VpnRegionRepository {
     val calls = mutableListOf<String>()
     var latenciesKnown = false
 
@@ -61,10 +71,12 @@ private class RecordingRepository : VpnRegionRepository {
     override fun observeIsDefaultList(): Flow<Boolean> = emptyFlow()
 
     override suspend fun refreshServers(locale: String) {
+        if (suspends) yield()
         calls += "refreshServers($locale)"
     }
 
     override suspend fun refreshLatencies() {
+        if (suspends) yield()
         calls += "refreshLatencies"
     }
 
