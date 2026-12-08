@@ -20,4 +20,5 @@ dependencies {
     testImplementation(libs.bundles.junit5.bundle)
     testRuntimeOnly(libs.bundles.junit5.runtime.bundle)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockk)
 }
