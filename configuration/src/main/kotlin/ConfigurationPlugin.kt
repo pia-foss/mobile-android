@@ -12,6 +12,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 object Config {
     const val COMPILE_SDK = 37
+    const val COMPILE_SDK_MINOR = 2
     const val MIN_SDK = 24
     const val TARGET_SDK = 37
 }
@@ -31,7 +32,9 @@ class ConfigurationPlugin : Plugin<Project> {
     }
 
     private fun CommonExtension.applySharedConfig(project: Project) {
-        compileSdk = Config.COMPILE_SDK
+        compileSdk {
+            version = release(Config.COMPILE_SDK) { minorApiLevel = Config.COMPILE_SDK_MINOR }
+        }
 
         project.tasks.withType<KotlinJvmCompile>().configureEach {
             compilerOptions.jvmTarget.set(JvmTarget.JVM_21)
