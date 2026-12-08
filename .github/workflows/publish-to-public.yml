@@ -1,0 +1,74 @@
+name: Publish main to the public repo
+
+# The team works in this private repo (xvpn/pia_mobile_android). Each push to
+# main here is pushed to main of the public pia-foss/mobile-android with the
+# same commits, so their signatures stay valid. The push is never forced: if the
+# public main has a commit that is not here, the job fails and a person fixes it.
+#
+# This file is pushed to the public repo too; the `if` keeps it from running there.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: publish-to-public
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PUBLIC_REPO: pia-foss/mobile-android
+  GITLEAKS_VERSION: 8.30.1
+
+jobs:
+  publish:
+    # Skipped until the App is set up (its id is a repository variable).
+    if: github.repository == 'xvpn/pia_mobile_android' && vars.PUBLIC_PUSH_APP_ID != ''
+    runs-on: ubuntu-latest
+    # Holds the App's private key; the environment accepts main only.
+    environment: publish-public
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the public main
+        run: git fetch --no-tags "https://github.com/${PUBLIC_REPO}.git" "+refs/heads/main:refs/remotes/public/main"
+
+      - name: Check that the public main is behind this main
+        run: |
+          if ! git merge-base --is-ancestor refs/remotes/public/main HEAD; then
+            echo "::error::The public main has commits that are not in this repo. Bring them in by a PR, then run this job again."
+            exit 1
+          fi
+          echo "New commits: $(git rev-list --count refs/remotes/public/main..HEAD)"
+
+      - name: Secret scan of the new commits
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -fsSLO "${base}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          ./gitleaks git --redact --no-banner --log-opts="refs/remotes/public/main..HEAD" .
+
+      - name: Token for the public repo
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.PUBLIC_PUSH_APP_ID }}
+          private-key: ${{ secrets.PUBLIC_PUSH_APP_PRIVATE_KEY }}
+          owner: pia-foss
+          repositories: mobile-android
+          permission-contents: write
+          permission-workflows: write
+
+      - name: Push to the public main
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+        run: git push "https://x-access-token:${TOKEN}@github.com/${PUBLIC_REPO}.git" "HEAD:refs/heads/main"
