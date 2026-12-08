@@ -3,7 +3,7 @@ package com.kape.vpnconnect.data
 import com.kape.contracts.NetworkStatus
 import com.kape.contracts.di.Qualifiers
 import com.kape.data.NO_IP
-import com.kape.localprefs.prefs.ConnectionPrefs
+import com.kape.localprefs.api.ConnectionStore
 import com.kape.vpnconnect.domain.ClientStateDataSource
 import com.kape.vpnconnect.utils.DELAY_BETWEEN_RETRY
 import com.privateinternetaccess.account.AndroidAccountAPI
@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.milliseconds
 @Singleton(binds = [ClientStateDataSource::class])
 class ClientStateDataSourceImpl(
     private val accountAPI: AndroidAccountAPI,
-    private val connectionPrefs: ConnectionPrefs,
+    private val connectionPrefs: ConnectionStore,
     private val networkStatus: NetworkStatus,
     @Named(Qualifiers.APP_SCOPE) private val appScope: CoroutineScope,
 ) : ClientStateDataSource {

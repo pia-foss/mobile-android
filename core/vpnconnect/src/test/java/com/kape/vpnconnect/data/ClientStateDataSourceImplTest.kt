@@ -2,7 +2,7 @@ package com.kape.vpnconnect.data
 
 import com.kape.contracts.NetworkStatus
 import com.kape.data.NO_IP
-import com.kape.localprefs.prefs.ConnectionPrefs
+import com.kape.localprefs.api.ConnectionStore
 import com.kape.vpnconnect.utils.DELAY_BETWEEN_RETRY
 import com.privateinternetaccess.account.AccountRequestError
 import com.privateinternetaccess.account.AndroidAccountAPI
@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class ClientStateDataSourceImplTest {
     private val accountApi: AndroidAccountAPI = mockk()
-    private val connectionPrefs: ConnectionPrefs = mockk()
+    private val connectionPrefs: ConnectionStore = mockk()
     private val networkStatus = FakeNetworkStatus()
 
     private val responses = ArrayDeque<ClientStatusInformation?>()

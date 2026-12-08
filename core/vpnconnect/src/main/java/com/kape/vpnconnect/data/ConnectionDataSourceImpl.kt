@@ -6,8 +6,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.kape.contracts.di.Qualifiers
 import com.kape.data.WorkerTags
-import com.kape.localprefs.prefs.ConnectionPrefs
-import com.kape.localprefs.prefs.SettingsPrefs
+import com.kape.localprefs.api.ConnectionStore
+import com.kape.localprefs.api.SettingsStore
 import com.kape.settings.data.VpnProtocols
 import com.kape.vpnconnect.domain.ConnectionDataSource
 import com.kape.vpnconnect.platformsdk.ServiceLogger
@@ -23,9 +23,9 @@ import java.util.concurrent.TimeUnit
 class ConnectionDataSourceImpl(
     private val context: Context,
     private val accountApi: AndroidAccountAPI,
-    private val connectionPrefs: ConnectionPrefs,
+    private val connectionPrefs: ConnectionStore,
     private val workManager: WorkManager,
-    private val settingsPrefs: SettingsPrefs,
+    private val settingsPrefs: SettingsStore,
     @Named(Qualifiers.APP_SCOPE) private val appScope: CoroutineScope,
 ) : ConnectionDataSource {
     override fun getVpnToken(): String = accountApi.vpnToken() ?: ""

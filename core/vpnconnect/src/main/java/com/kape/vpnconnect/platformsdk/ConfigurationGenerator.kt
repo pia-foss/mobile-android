@@ -3,8 +3,8 @@ package com.kape.vpnconnect.platformsdk
 import android.content.Context
 import com.kape.connection.model.AwgObfuscationSettings
 import com.kape.data.vpnserver.VpnServer
-import com.kape.localprefs.prefs.ConnectionPrefs
-import com.kape.localprefs.prefs.SettingsPrefs
+import com.kape.localprefs.api.ConnectionStore
+import com.kape.localprefs.api.SettingsStore
 import com.kape.platformsdk.vpn.openvpn.OpenVpnConfiguration
 import com.kape.platformsdk.vpn.openvpn.OpenVpnTransport
 import com.kape.platformsdk.vpn.service.interfaces.VpnConfiguration
@@ -54,8 +54,8 @@ private val SERVER_DEFAULT_OBFUSCATION =
 class ConfigurationGenerator(
     private val caCertificate: String,
     private val connectionSource: ConnectionDataSource,
-    private val settingsPrefs: SettingsPrefs,
-    private val connectionPrefs: ConnectionPrefs,
+    private val settingsPrefs: SettingsStore,
+    private val connectionPrefs: ConnectionStore,
     private val getActiveInterfaceDnsUseCase: GetActiveInterfaceDnsUseCase,
     private val context: Context,
     private val countryDetector: CountryDetector,

@@ -7,9 +7,9 @@ import com.kape.contracts.IsUserLoggedInUseCase
 import com.kape.data.ConnectionStatus
 import com.kape.data.shadowsocksserver.ShadowsocksServer
 import com.kape.data.vpnserver.VpnServer
-import com.kape.localprefs.prefs.ConnectionPrefs
-import com.kape.localprefs.prefs.SettingsPrefs
-import com.kape.localprefs.prefs.ShadowsocksRegionPrefs
+import com.kape.localprefs.api.ConnectionStore
+import com.kape.localprefs.api.SettingsStore
+import com.kape.localprefs.api.ShadowsocksRegionStore
 import com.kape.obfuscator.domain.ObfuscatorProcessInformation
 import com.kape.obfuscator.domain.StartObfuscatorProcess
 import com.kape.obfuscator.domain.StopObfuscatorProcess
@@ -56,9 +56,9 @@ internal class ConnectionManagerImplTest {
     private val connectionSource: ConnectionDataSource = mockk()
     private val connectionInfo: ConnectionInfoProviderImpl = mockk()
     private val problemDetector: ConnectionProblemDetector = mockk()
-    private val connectionPrefs: ConnectionPrefs = mockk()
-    private val settingsPrefs: SettingsPrefs = mockk()
-    private val shadowsocksRegionPrefs: ShadowsocksRegionPrefs = mockk()
+    private val connectionPrefs: ConnectionStore = mockk()
+    private val settingsPrefs: SettingsStore = mockk()
+    private val shadowsocksRegionPrefs: ShadowsocksRegionStore = mockk()
     private val startObfuscator: StartObfuscatorProcess = mockk()
     private val stopObfuscator: StopObfuscatorProcess = mockk()
     private val portForwarding: PortForwardingManager = mockk()
@@ -324,7 +324,7 @@ internal class ConnectionManagerImplTest {
     fun `connect - shadowsocks enabled - starts the obfuscator with the selected server before the vpn`() =
         runTest {
             coEvery { settingsPrefs.isShadowsocksObfuscationEnabledNow() } returns true
-            coEvery { shadowsocksRegionPrefs.getSelectedShadowsocksServerNow() } returns SHADOWSOCKS_SERVER
+            every { shadowsocksRegionPrefs.getSelectedShadowsocksServer() } returns flowOf(SHADOWSOCKS_SERVER)
             coEvery { startObfuscator(any(), any()) } returns Result.success(Unit)
             val manager = createManager()
 
@@ -341,7 +341,7 @@ internal class ConnectionManagerImplTest {
     fun `connect - shadowsocks enabled without a selected server - aborts`() =
         runTest {
             coEvery { settingsPrefs.isShadowsocksObfuscationEnabledNow() } returns true
-            coEvery { shadowsocksRegionPrefs.getSelectedShadowsocksServerNow() } returns null
+            every { shadowsocksRegionPrefs.getSelectedShadowsocksServer() } returns flowOf(null)
             val manager = createManager()
 
             manager.connect(server(), isManual = true, stopCallback = {}, showDialog = {})
@@ -355,7 +355,7 @@ internal class ConnectionManagerImplTest {
     fun `connect - obfuscator fails to start - aborts`() =
         runTest {
             coEvery { settingsPrefs.isShadowsocksObfuscationEnabledNow() } returns true
-            coEvery { shadowsocksRegionPrefs.getSelectedShadowsocksServerNow() } returns SHADOWSOCKS_SERVER
+            every { shadowsocksRegionPrefs.getSelectedShadowsocksServer() } returns flowOf(SHADOWSOCKS_SERVER)
             coEvery { startObfuscator(any(), any()) } returns Result.failure(IllegalStateException())
             val manager = createManager()
 

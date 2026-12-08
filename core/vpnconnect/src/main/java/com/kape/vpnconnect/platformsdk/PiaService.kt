@@ -14,8 +14,8 @@ import android.os.PowerManager
 import com.kape.contracts.ConnectionManager
 import com.kape.contracts.di.Qualifiers
 import com.kape.data.NOTIFICATION_ID
-import com.kape.localprefs.prefs.ConnectionPrefs
-import com.kape.localprefs.prefs.SettingsPrefs
+import com.kape.localprefs.api.ConnectionStore
+import com.kape.localprefs.api.SettingsStore
 import com.kape.network.pinning.PinnedHttpClientFactory
 import com.kape.platformsdk.vpn.openvpn.OpenVpnConnectionController
 import com.kape.platformsdk.vpn.service.KapeSessionController
@@ -28,7 +28,6 @@ import com.kape.platformsdk.vpn.service.models.KapeVPNConnectionStatus
 import com.kape.platformsdk.vpn.service.models.KapeVpnTunnelError
 import com.kape.platformsdk.vpn.wireguard.KapeWireGuardConnectionController
 import com.kape.platformsdk.vpn.wireguard.WireGuardAuthenticator
-import com.kape.portforwarding.data.PortForwardingManager
 import com.kape.settings.data.VpnProtocols
 import com.kape.vpnconnect.data.ConnectionInfoProviderImpl
 import com.kape.vpnconnect.data.DebugLogCleanerImpl
@@ -46,7 +45,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -61,13 +59,13 @@ class PiaService :
     private val certificate: String by inject(named(Qualifiers.CERTIFICATE))
     private val pinnedClients: PinnedHttpClientFactory by inject()
     private val connectionSource: ConnectionDataSource by inject()
-    private val settingsPrefs: SettingsPrefs by inject()
-    private val connectionPrefs: ConnectionPrefs by inject()
+    private val settingsPrefs: SettingsStore by inject()
+    private val connectionPrefs: ConnectionStore by inject()
     private val getActiveInterfaceDnsUseCase: GetActiveInterfaceDnsUseCase by inject()
     private val vpnNotificationManager: VpnNotificationManager by inject()
     private val configureIntent: PendingIntent by inject(named(Qualifiers.VPN_NOTIFICATION_INTENT))
     private val usageProvider: UsageProviderImpl by inject()
-    private val portForwardingManager: PortForwardingManager by inject()
+    private val onVpnConnected: HandleVpnConnectedUseCase by inject()
     private val connectionManager: ConnectionManager by inject()
     private val connectionInfoProvider: ConnectionInfoProviderImpl by inject()
     private val notificationHandler: NotificationHandler by inject()
@@ -128,12 +126,7 @@ class PiaService :
         scope.launch {
             connectionStatus.collectLatest { status ->
                 if (status == KapeVPNConnectionStatus.Connected) {
-                    val ip = sessionController?.getGatewayForCurrentConnection()
-                    if (connectionPrefs.getGatewayNow().isEmpty()) {
-                        connectionPrefs.setGateway(ip?.asString() ?: "")
-                    }
-                    connectionPrefs.gateway.first { it.isNotEmpty() }
-                    startPortForwarding()
+                    onVpnConnected(sessionController?.getGatewayForCurrentConnection()?.asString())
                 }
             }
         }
@@ -318,12 +311,6 @@ class PiaService :
             .launch { stopSessionController(DisconnectReason.Revoked) }
             .invokeOnCompletion { stopSelf() }
         stopSelf()
-    }
-
-    private suspend fun startPortForwarding() {
-        if (!settingsPrefs.isPortForwardingEnabledNow()) return
-        portForwardingManager.bindPort(connectionSource.getVpnToken())
-        connectionSource.startPortForwarding()
     }
 
     private fun IpAddress.asString(): String =

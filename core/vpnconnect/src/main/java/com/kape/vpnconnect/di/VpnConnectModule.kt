@@ -5,8 +5,8 @@ import androidx.work.WorkManager
 import com.kape.contracts.NetworkStatus
 import com.kape.contracts.UsageProvider
 import com.kape.contracts.di.Qualifiers
-import com.kape.localprefs.prefs.AutoProtocolNudgePrefs
-import com.kape.localprefs.prefs.SettingsPrefs
+import com.kape.localprefs.api.AutoProtocolNudgeStore
+import com.kape.localprefs.api.SettingsStore
 import com.kape.vpnconnect.data.VpnStatusTracker
 import com.kape.vpnconnect.domain.ConnectionProblemDetector
 import kotlinx.coroutines.CoroutineScope
@@ -24,10 +24,10 @@ class VpnConnectModule {
     @Singleton
     fun provideConnectionProblemDetector(
         statusTracker: VpnStatusTracker,
-        settingsPrefs: SettingsPrefs,
+        settingsPrefs: SettingsStore,
         usage: UsageProvider,
         networkStatus: NetworkStatus,
-        nudgePrefs: AutoProtocolNudgePrefs,
+        nudgePrefs: AutoProtocolNudgeStore,
         @Named(Qualifiers.APP_SCOPE) appScope: CoroutineScope,
     ): ConnectionProblemDetector =
         ConnectionProblemDetector(

@@ -1,6 +1,6 @@
 package com.kape.vpnconnect.platformsdk
 
-import com.kape.localprefs.prefs.ConnectionPrefs
+import com.kape.localprefs.api.ConnectionStore
 import com.kape.network.pinning.EndpointIdentity
 import com.kape.platformsdk.vpn.service.models.IpAddress
 import com.kape.vpnconnect.domain.ConnectionDataSource
@@ -18,7 +18,7 @@ import java.util.Base64
 
 internal class PiaWgAuthenticatorTest {
     private val connectionSource = mockk<ConnectionDataSource> { every { getVpnToken() } returns VPN_TOKEN }
-    private val connectionPrefs = mockk<ConnectionPrefs> { coJustRun { setGateway(any()) } }
+    private val connectionPrefs = mockk<ConnectionStore> { coJustRun { setGateway(any()) } }
     private val protectedSockets = mutableListOf<Socket>()
 
     private fun authenticator(clients: FakePinnedClientFactory) =

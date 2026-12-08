@@ -2,7 +2,7 @@ package com.kape.vpnconnect.platformsdk
 
 import android.util.Log
 import com.kape.connection.model.AwgObfuscationSettings
-import com.kape.localprefs.prefs.ConnectionPrefs
+import com.kape.localprefs.api.ConnectionStore
 import com.kape.network.pinning.EndpointIdentity
 import com.kape.network.pinning.PinnedHttpClientFactory
 import com.kape.network.pinning.SocketProtector
@@ -26,7 +26,7 @@ import java.net.Socket
 class PiaAwgAuthenticator(
     private val clients: PinnedHttpClientFactory,
     private val connectionSource: ConnectionDataSource,
-    private val connectionPrefs: ConnectionPrefs,
+    private val connectionPrefs: ConnectionStore,
     private val protect: (Socket) -> Boolean,
 ) : WireGuardAuthenticator {
     private val pinnedClients = mutableMapOf<EndpointIdentity, HttpClient>()

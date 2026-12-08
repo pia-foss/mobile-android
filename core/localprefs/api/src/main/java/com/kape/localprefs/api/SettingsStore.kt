@@ -33,6 +33,16 @@ interface SettingsStore {
 
     suspend fun getWireGuardSettingsNow(): WireGuardSettings
 
+    suspend fun isMaceEnabledNow(): Boolean
+
+    suspend fun getSelectedDnsOptionNow(): DnsOptions
+
+    suspend fun getCustomDnsNow(): CustomDns
+
+    suspend fun isAllowLocalTrafficEnabledNow(): Boolean
+
+    suspend fun isPortForwardingEnabledNow(): Boolean
+
     val isAllowLocalTrafficEnabled: StateFlow<Boolean>
 
     val isAutomationEnabled: StateFlow<Boolean>

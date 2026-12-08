@@ -11,9 +11,9 @@ import com.kape.contracts.IsUserLoggedInUseCase
 import com.kape.contracts.di.Qualifiers
 import com.kape.data.ConnectionStatus
 import com.kape.data.vpnserver.VpnServer
-import com.kape.localprefs.prefs.ConnectionPrefs
-import com.kape.localprefs.prefs.SettingsPrefs
-import com.kape.localprefs.prefs.ShadowsocksRegionPrefs
+import com.kape.localprefs.api.ConnectionStore
+import com.kape.localprefs.api.SettingsStore
+import com.kape.localprefs.api.ShadowsocksRegionStore
 import com.kape.obfuscator.domain.ObfuscatorProcessInformation
 import com.kape.obfuscator.domain.StartObfuscatorProcess
 import com.kape.obfuscator.domain.StopObfuscatorProcess
@@ -48,9 +48,9 @@ class ConnectionManagerImpl(
     private val connectionInfo: ConnectionInfoProviderImpl,
     private val statusTracker: VpnStatusTracker,
     private val problemDetector: ConnectionProblemDetector,
-    private val connectionPrefs: ConnectionPrefs,
-    private val settingsPrefs: SettingsPrefs,
-    private val shadowsocksRegionPrefs: ShadowsocksRegionPrefs,
+    private val connectionPrefs: ConnectionStore,
+    private val settingsPrefs: SettingsStore,
+    private val shadowsocksRegionPrefs: ShadowsocksRegionStore,
     private val startObfuscator: StartObfuscatorProcess,
     private val stopObfuscator: StopObfuscatorProcess,
     private val portForwarding: PortForwardingManager,
@@ -174,7 +174,7 @@ class ConnectionManagerImpl(
 
     private suspend fun startShadowsocks(stopCallback: () -> Unit): Boolean {
         if (!settingsPrefs.isShadowsocksObfuscationEnabledNow()) return true
-        val server = shadowsocksRegionPrefs.getSelectedShadowsocksServerNow() ?: return false
+        val server = shadowsocksRegionPrefs.getSelectedShadowsocksServer().first() ?: return false
         return startObfuscator(
             server =
                 ObfuscatorProcessInformation(

@@ -240,15 +240,15 @@ class SettingsPrefs(
 
     override suspend fun getAutoSettingsNow(): AutomaticSettings = getAutoSettings().first()
 
-    suspend fun isMaceEnabledNow(): Boolean = getMaceEnabled().first()
+    override suspend fun isMaceEnabledNow(): Boolean = getMaceEnabled().first()
 
-    suspend fun getSelectedDnsOptionNow(): DnsOptions = getSelectedDnsOption().first()
+    override suspend fun getSelectedDnsOptionNow(): DnsOptions = getSelectedDnsOption().first()
 
-    suspend fun getCustomDnsNow(): CustomDns = getCustomDns().first()
+    override suspend fun getCustomDnsNow(): CustomDns = getCustomDns().first()
 
     override suspend fun getVpnExcludedAppsNow(): List<String> = getVpnExcludedApps().first()
 
-    suspend fun isAllowLocalTrafficEnabledNow(): Boolean = getAllowLocalTrafficEnabled().first()
+    override suspend fun isAllowLocalTrafficEnabledNow(): Boolean = getAllowLocalTrafficEnabled().first()
 
     override suspend fun isAutomationEnabledNow(): Boolean = getAutomationEnabled().first()
 
@@ -262,7 +262,7 @@ class SettingsPrefs(
 
     suspend fun isConnectOnAppUpdateEnabledNow(): Boolean = getConnectOnAppUpdateEnabled().first()
 
-    suspend fun isPortForwardingEnabledNow(): Boolean = getPortForwardingEnabled().first()
+    override suspend fun isPortForwardingEnabledNow(): Boolean = getPortForwardingEnabled().first()
 
     suspend fun isLaunchOnBootEnabledNow(): Boolean = getLaunchOnStartupEnabled().first()
 

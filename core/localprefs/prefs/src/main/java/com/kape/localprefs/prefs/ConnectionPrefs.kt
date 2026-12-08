@@ -50,9 +50,9 @@ class ConnectionPrefs(
             SharingStarted.WhileSubscribed(waitTime),
             emptyList(),
         )
-    val clientIp: StateFlow<String> =
+    override val clientIp: StateFlow<String> =
         getClientIp().stateIn(scope, SharingStarted.WhileSubscribed(waitTime), NO_IP)
-    val vpnIp: StateFlow<String> =
+    override val vpnIp: StateFlow<String> =
         getVpnIp().stateIn(scope, SharingStarted.WhileSubscribed(waitTime), NO_IP)
 
     // Eagerly: MetaEndpointsProvider reads .value from synchronous KAPE library callbacks.
@@ -60,7 +60,7 @@ class ConnectionPrefs(
         getSelectedVpnServer().stateIn(scope, SharingStarted.Eagerly, null)
     val lastSnoozeEndTime: StateFlow<Long> =
         getLastSnoozeEndTime().stateIn(scope, SharingStarted.WhileSubscribed(waitTime), 0L)
-    val gateway: StateFlow<String> =
+    override val gateway: StateFlow<String> =
         getGateway().stateIn(scope, SharingStarted.WhileSubscribed(waitTime), "")
     val portBindingInfo: StateFlow<PortBindInformation?> =
         getPortBindingInfo().stateIn(scope, SharingStarted.WhileSubscribed(waitTime), null)
@@ -75,7 +75,7 @@ class ConnectionPrefs(
     val awgObfuscation: StateFlow<AwgObfuscationSettings?> =
         getAwgObfuscation().stateIn(scope, SharingStarted.WhileSubscribed(waitTime), null)
 
-    suspend fun addToQuickConnect(
+    override suspend fun addToQuickConnect(
         serverKey: String,
         isDip: Boolean,
     ) {
@@ -103,11 +103,11 @@ class ConnectionPrefs(
         }
     }
 
-    suspend fun setClientIp(ip: String) {
+    override suspend fun setClientIp(ip: String) {
         dataStore.edit { it[CLIENT_IP] = ip }
     }
 
-    suspend fun setVpnIp(vpnIp: String) {
+    override suspend fun setVpnIp(vpnIp: String) {
         dataStore.edit { it[VPN_IP] = vpnIp }
     }
 
@@ -119,15 +119,15 @@ class ConnectionPrefs(
 
     override suspend fun getPortBindingInfoNow(): PortBindInformation? = getPortBindingInfo().first()
 
-    suspend fun getClientIpNow(): String = getClientIp().first()
+    override suspend fun getClientIpNow(): String = getClientIp().first()
 
-    suspend fun isDisconnectedByUserNow(): Boolean = getDisconnectedByUser().first()
+    override suspend fun isDisconnectedByUserNow(): Boolean = getDisconnectedByUser().first()
 
     override suspend fun getLastSnoozeEndTimeNow(): Long = getLastSnoozeEndTime().first()
 
-    suspend fun getAwgObfuscationNow(): AwgObfuscationSettings? = getAwgObfuscation().first()
+    override suspend fun getAwgObfuscationNow(): AwgObfuscationSettings? = getAwgObfuscation().first()
 
-    suspend fun setSelectedVpnServer(server: VpnServer?) {
+    override suspend fun setSelectedVpnServer(server: VpnServer?) {
         dataStore.edit { it[PRE_SELECTED_VPN_SERVER] = Json.encodeToString(server) }
     }
 
@@ -135,17 +135,17 @@ class ConnectionPrefs(
         dataStore.edit { it[LAST_SNOOZE_END_TIME] = endTime }
     }
 
-    suspend fun setGateway(gateway: String) {
+    override suspend fun setGateway(gateway: String) {
         dataStore.edit { it[GATEWAY] = gateway }
     }
 
-    suspend fun clearGateway() = setGateway("")
+    override suspend fun clearGateway() = setGateway("")
 
     override suspend fun setPortBindingInformation(info: PortBindInformation?) {
         dataStore.edit { it[PORT_BINDING_INFO] = Json.encodeToString(info) }
     }
 
-    suspend fun clearPortBindingInfo() = setPortBindingInformation(null)
+    override suspend fun clearPortBindingInfo() = setPortBindingInformation(null)
 
     override suspend fun setDisconnectedByUser(byUser: Boolean) {
         dataStore.edit { it[DISCONNECTED_BY_USER] = byUser }
@@ -157,7 +157,7 @@ class ConnectionPrefs(
         }
     }
 
-    suspend fun setAwgObfuscation(obfuscation: AwgObfuscationSettings?) {
+    override suspend fun setAwgObfuscation(obfuscation: AwgObfuscationSettings?) {
         dataStore.edit { prefs ->
             if (obfuscation != null) prefs[AWG_OBFUSCATION] = Json.encodeToString(obfuscation) else prefs.remove(AWG_OBFUSCATION)
         }

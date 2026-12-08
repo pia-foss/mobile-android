@@ -1,7 +1,7 @@
 package com.kape.vpnconnect.platformsdk
 
 import com.kape.connection.model.AwgObfuscationSettings
-import com.kape.localprefs.prefs.ConnectionPrefs
+import com.kape.localprefs.api.ConnectionStore
 import com.kape.network.pinning.EndpointIdentity
 import com.kape.platformsdk.vpn.service.models.IpAddress
 import com.kape.vpnconnect.domain.ConnectionDataSource
@@ -11,20 +11,29 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.net.Socket
 
 internal class PiaAwgAuthenticatorTest {
     private val connectionSource = mockk<ConnectionDataSource> { every { getVpnToken() } returns VPN_TOKEN }
     private val connectionPrefs =
-        mockk<ConnectionPrefs> {
+        mockk<ConnectionStore> {
             coJustRun { setGateway(any()) }
             coJustRun { setAwgObfuscation(any()) }
         }
 
-    private fun authenticator(clients: FakePinnedClientFactory) = PiaAwgAuthenticator(clients, connectionSource, connectionPrefs) { true }
+    private val protectedSockets = mutableListOf<Socket>()
+    private var protectResult = true
+
+    private fun authenticator(clients: FakePinnedClientFactory) =
+        PiaAwgAuthenticator(clients, connectionSource, connectionPrefs) {
+            protectedSockets += it
+            protectResult
+        }
 
     @Test
     fun `adds a key over a client pinned to the endpoint and returns the server's configuration`() =
@@ -45,7 +54,7 @@ internal class PiaAwgAuthenticatorTest {
             assertEquals(listOf("10.0.0.243"), config.dnsServers)
             assertEquals(IpAddress.V4(SERVER_VIP), config.gatewayIp)
             assertEquals(NO_PRESHARED_KEY, config.psk)
-            assertNotNull(config.obfuscation)
+            assertEquals(OBFUSCATION.toAmnezia(), config.obfuscation)
             coVerify { connectionPrefs.setGateway(SERVER_VIP) }
             coVerify { connectionPrefs.setAwgObfuscation(OBFUSCATION) }
         }
@@ -68,6 +77,37 @@ internal class PiaAwgAuthenticatorTest {
 
             coVerify(exactly = 0) { connectionPrefs.setGateway(any()) }
             coVerify(exactly = 0) { connectionPrefs.setAwgObfuscation(any()) }
+        }
+
+    @Test
+    fun `reuses the pinned client per endpoint identity`() =
+        runTest {
+            val clients = FakePinnedClientFactory(body = response(OBFUSCATION_JSON))
+            val authenticator = authenticator(clients)
+
+            authenticator.authenticate(endpoint())
+            authenticator.authenticate(endpoint())
+            authenticator.authenticate(endpoint(certDn = "server-b"))
+
+            assertEquals(
+                listOf(listOf(EndpointIdentity(AUTH_IP, CERT_DN)), listOf(EndpointIdentity(AUTH_IP, "server-b"))),
+                clients.pinnedIdentities,
+            )
+        }
+
+    @Test
+    fun `the pinned client protects its sockets from the tunnel and reports whether it could`() =
+        runTest {
+            val clients = FakePinnedClientFactory(body = response(OBFUSCATION_JSON))
+            authenticator(clients).authenticate(endpoint())
+            val protector = clients.protectors.single()!!
+            val socket = Socket()
+
+            assertTrue(protector.protect(socket))
+            protectResult = false
+            assertFalse(protector.protect(socket))
+
+            assertEquals(listOf(socket, socket), protectedSockets)
         }
 
     private fun response(obfuscation: String?) =

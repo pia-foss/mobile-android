@@ -6,7 +6,7 @@ import com.kape.contracts.NetworkStatus
 import com.kape.contracts.di.Qualifiers
 import com.kape.data.ConnectionStatus
 import com.kape.data.portforwarding.PortForwardingStatus
-import com.kape.localprefs.prefs.ConnectionPrefs
+import com.kape.localprefs.api.ConnectionStore
 import com.kape.portforwarding.data.PortForwardingManager
 import com.kape.vpnconnect.domain.ClientStateDataSource
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +23,7 @@ import org.koin.core.annotation.Singleton
 class ConnectionInfoProviderImpl(
     private val statusTracker: VpnStatusTracker,
     private val clientState: ClientStateDataSource,
-    connectionPrefs: ConnectionPrefs,
+    connectionPrefs: ConnectionStore,
     portForwarding: PortForwardingManager,
     networkStatus: NetworkStatus,
     private val events: ConnectionEvents,

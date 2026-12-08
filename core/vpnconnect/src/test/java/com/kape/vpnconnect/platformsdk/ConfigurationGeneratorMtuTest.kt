@@ -5,9 +5,9 @@ import android.content.pm.ApplicationInfo
 import com.kape.data.vpnserver.VpnServer
 import com.kape.data.vpnserver.VpnServer.ServerEndpointDetails
 import com.kape.data.vpnserver.VpnServer.ServerGroup
+import com.kape.localprefs.api.ConnectionStore
+import com.kape.localprefs.api.SettingsStore
 import com.kape.localprefs.data.settings.AutomaticSettings
-import com.kape.localprefs.prefs.ConnectionPrefs
-import com.kape.localprefs.prefs.SettingsPrefs
 import com.kape.platformsdk.vpn.openvpn.OpenVpnConfiguration
 import com.kape.platformsdk.vpn.wireguard.WireGuardVpnConfiguration
 import com.kape.settings.data.DnsOptions
@@ -27,8 +27,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 class ConfigurationGeneratorMtuTest {
-    private val settingsPrefs = mockk<SettingsPrefs>()
-    private val connectionPrefs = mockk<ConnectionPrefs>()
+    private val settingsPrefs = mockk<SettingsStore>()
+    private val connectionPrefs = mockk<ConnectionStore>()
     private val countryDetector = mockk<CountryDetector>()
 
     private val server =

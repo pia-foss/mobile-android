@@ -6,7 +6,7 @@ import com.kape.contracts.NetworkStatus
 import com.kape.data.ConnectionStatus
 import com.kape.data.NO_IP
 import com.kape.data.portforwarding.PortForwardingStatus
-import com.kape.localprefs.prefs.ConnectionPrefs
+import com.kape.localprefs.api.ConnectionStore
 import com.kape.platformsdk.vpn.service.models.KapeVPNConnectionStatus
 import com.kape.portforwarding.data.PortForwardingManager
 import com.kape.vpnconnect.domain.ClientStateDataSource
@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class ConnectionInfoProviderImplTest {
     private val context: Context = mockk { every { getString(any()) } returns "" }
-    private val connectionPrefs: ConnectionPrefs =
+    private val connectionPrefs: ConnectionStore =
         mockk {
             every { clientIp } returns MutableStateFlow(NO_IP)
             every { vpnIp } returns MutableStateFlow(NO_IP)

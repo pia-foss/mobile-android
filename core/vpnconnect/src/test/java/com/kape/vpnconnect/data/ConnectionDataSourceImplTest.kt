@@ -5,8 +5,8 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import com.kape.data.WorkerTags
-import com.kape.localprefs.prefs.ConnectionPrefs
-import com.kape.localprefs.prefs.SettingsPrefs
+import com.kape.localprefs.api.ConnectionStore
+import com.kape.localprefs.api.SettingsStore
 import com.kape.settings.data.VpnProtocols
 import com.kape.vpnconnect.platformsdk.ServiceLogger
 import com.kape.vpnconnect.worker.PortForwardingWorker
@@ -34,9 +34,9 @@ internal class ConnectionDataSourceImplTest {
 
     private val context: Context = mockk()
     private val accountApi: AndroidAccountAPI = mockk()
-    private val connectionPrefs: ConnectionPrefs = mockk()
+    private val connectionPrefs: ConnectionStore = mockk()
     private val workManager: WorkManager = mockk()
-    private val settingsPrefs: SettingsPrefs = mockk()
+    private val settingsPrefs: SettingsStore = mockk()
 
     @BeforeEach
     fun setUp() {
