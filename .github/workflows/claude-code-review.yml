@@ -1,0 +1,21 @@
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+  issue_comment:
+    types: [created]
+
+jobs:
+  review:
+    # This file is pushed to the public repo too; the review runs only here.
+    if: github.repository == 'xvpn/pia_mobile_android'
+    uses: xvpn/kp_reusable_workflows/.github/workflows/claude-code-review.yml@main
+    with:
+      additional_prompt: |
+        This is an Android Kotlin application. In addition to the base rules, check for:
+        - Memory management issues and potential retain cycles
+        - Threading problems (main thread misuse, race conditions)
+        - Which features are impacted and which flows should be tested
+    secrets:
+      anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
