@@ -7,9 +7,9 @@ plugins {
 }
 
 // Please update both and keep them static, otherwise Fdroid fails to pull
-val googleAppVersionCode = 720
-val noInAppVersionCode = 10720
-val appVersionName = "4.1.6"
+val googleAppVersionCode = 721
+val noInAppVersionCode = 10721
+val appVersionName = "4.1.7"
 
 configure<ApplicationExtension> {
     namespace = "com.kape.vpn"
