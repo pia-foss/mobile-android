@@ -1,28 +1,32 @@
 package com.kape.network.pinning
 
-import com.sun.net.httpserver.HttpsConfigurator
-import com.sun.net.httpserver.HttpsServer
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import java.net.InetSocketAddress
+import java.lang.reflect.Proxy
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.security.KeyStore
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLSession
+import kotlin.concurrent.thread
 
 // Real TLS handshakes against a local server. The certificates in src/test/resources/pinning are
 // test-only and self-signed: "pinned" is the one the client trusts, "rogue" has the same CN but another key.
 internal class PinnedHttpClientTest {
-    private val servers = mutableListOf<HttpsServer>()
+    private val servers = mutableListOf<ServerSocket>()
 
     @AfterEach
-    fun tearDown() = servers.forEach { it.stop(0) }
+    fun tearDown() = servers.forEach { it.close() }
 
     @Test
     fun `pinned server with the expected common name - request succeeds`() {
@@ -67,30 +71,65 @@ internal class PinnedHttpClientTest {
         assertThrows<IllegalStateException> { PinnedTrustMaterial.fromPem("not a certificate", JVM_KEYSTORE) }
     }
 
+    @Test
+    fun `factory with invalid certificate PEM - fails closed`() {
+        assertThrows<IllegalStateException> { PinnedHttpClientFactoryImpl("not a certificate").create(KNOWN) }
+    }
+
+    @Test
+    fun `server slower than the request timeout - request times out`() {
+        val url = startServer("pinned", responseDelayMs = 1_000)
+
+        assertThrows<HttpRequestTimeoutException> { get(url, KNOWN, requestTimeoutMillis = 100) }
+    }
+
+    @Test
+    fun `session without verified peer certificates - rejected`() {
+        val session =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SSLSession::class.java)) { _, _, _ ->
+                throw SSLPeerUnverifiedException("no peer certificates")
+            } as SSLSession
+
+        assertFalse(verifyCommonName(CommonNameVerifier(KNOWN), LOCALHOST, session))
+    }
+
     private fun get(
         url: String,
         knownEndpoints: List<EndpointIdentity>,
         socketProtector: SocketProtector? = null,
+        requestTimeoutMillis: Long = 8_000,
     ): HttpStatusCode {
         val trust = PinnedTrustMaterial.fromPem(resource("pinned.pem").decodeToString(), JVM_KEYSTORE)
-        return runBlocking { pinnedHttpClient(trust, knownEndpoints, socketProtector).use { it.get(url).status } }
+        return runBlocking {
+            pinnedHttpClient(trust, knownEndpoints, socketProtector, requestTimeoutMillis).use { it.get(url).status }
+        }
     }
 
-    private fun startServer(certificate: String): String {
+    private fun startServer(
+        certificate: String,
+        responseDelayMs: Long = 0,
+    ): String {
         val keyStore = KeyStore.getInstance("PKCS12").apply { load(resource("$certificate.p12").inputStream(), PASSWORD) }
         val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keyStore, PASSWORD) }
         val sslContext = SSLContext.getInstance("TLS").apply { init(keyManagers.keyManagers, null, null) }
-        val server =
-            HttpsServer.create(InetSocketAddress(LOCALHOST, 0), 0).apply {
-                httpsConfigurator = HttpsConfigurator(sslContext)
-                createContext("/") { exchange ->
-                    exchange.sendResponseHeaders(200, -1)
-                    exchange.close()
-                }
-                start()
-            }
+        val server = sslContext.serverSocketFactory.createServerSocket(0, 0, InetAddress.getByName(LOCALHOST))
         servers += server
-        return "https://$LOCALHOST:${server.address.port}/"
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                // A client that rejects the certificate fails the handshake here; keep serving.
+                runCatching {
+                    server.accept().use { socket ->
+                        val request = socket.getInputStream().bufferedReader()
+                        do {
+                            val line = request.readLine()
+                        } while (!line.isNullOrEmpty())
+                        Thread.sleep(responseDelayMs)
+                        socket.getOutputStream().write(OK_RESPONSE.toByteArray())
+                    }
+                }
+            }
+        }
+        return "https://$LOCALHOST:${server.localPort}/"
     }
 
     private fun resource(name: String): ByteArray = javaClass.getResourceAsStream("/pinning/$name")!!.use { it.readBytes() }
@@ -99,6 +138,7 @@ internal class PinnedHttpClientTest {
         const val LOCALHOST = "127.0.0.1"
         const val COMMON_NAME = "server-a"
         const val JVM_KEYSTORE = "PKCS12"
+        const val OK_RESPONSE = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         val PASSWORD = "testpass".toCharArray()
         val KNOWN = listOf(EndpointIdentity(LOCALHOST, COMMON_NAME))
     }

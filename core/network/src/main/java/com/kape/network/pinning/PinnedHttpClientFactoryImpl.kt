@@ -26,6 +26,7 @@ internal fun pinnedHttpClient(
     trust: PinnedTrustMaterial,
     knownEndpoints: List<EndpointIdentity>,
     socketProtector: SocketProtector?,
+    requestTimeoutMillis: Long = REQUEST_TIMEOUT_MS,
 ): HttpClient {
     val commonNameVerifier = CommonNameVerifier(knownEndpoints.toList())
 
@@ -42,12 +43,12 @@ internal fun pinnedHttpClient(
             }
         }
         install(HttpTimeout) {
-            requestTimeoutMillis = REQUEST_TIMEOUT_MS
+            this.requestTimeoutMillis = requestTimeoutMillis
         }
     }
 }
 
-private fun verifyCommonName(
+internal fun verifyCommonName(
     verifier: CommonNameVerifier,
     endpoint: String,
     session: SSLSession,

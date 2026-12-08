@@ -44,6 +44,14 @@ class CommonNameVerifierTest {
     }
 
     @Test
+    fun `endpoint identity exposes the values it was built with`() {
+        val identity = EndpointIdentity("10.0.0.1", "server-a")
+
+        assertEquals("10.0.0.1", identity.endpoint)
+        assertEquals("server-a", identity.commonName)
+    }
+
+    @Test
     fun `extracts first common name from principal`() {
         assertEquals("server-a", commonNameOf(X500Principal("CN=server-a, O=PIA, C=US")))
     }
