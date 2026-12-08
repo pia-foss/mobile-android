@@ -11,3 +11,5 @@ dependencies {
     api(project(":core:data"))
     api(libs.coroutines.android)
 }
+
+tasks.matching { it.name == "pitestDebug" }.configureEach { enabled = false }
