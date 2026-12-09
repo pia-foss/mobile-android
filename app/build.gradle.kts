@@ -59,6 +59,7 @@ configure<ApplicationExtension> {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
+            proguardFile("proguard-rules.pro")
         }
     }
 
