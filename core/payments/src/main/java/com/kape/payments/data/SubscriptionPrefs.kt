@@ -24,18 +24,19 @@ private val AVAILABLE_VPN_SUBSCRIPTIONS_V2 = stringSetPreferencesKey("available-
 private val VPN_PURCHASE_DATA = stringPreferencesKey("purchase-data")
 private val DIP_PURCHASE_DATA = stringPreferencesKey("dip-purchase-data")
 
-@Singleton
+@Singleton(binds = [SubscriptionStore::class])
 internal class SubscriptionPrefs(
     context: Context,
     @Named(Qualifiers.APP_SCOPE) appScope: CoroutineScope,
     @Named(Qualifiers.IO_DISPATCHER) ioDispatcher: CoroutineDispatcher,
-) : Prefs(context, "subscriptions", appScope, ioDispatcher) {
+) : Prefs(context, "subscriptions", appScope, ioDispatcher),
+    SubscriptionStore {
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun subscriptions(): List<Subscription> =
+    override suspend fun subscriptions(): List<Subscription> =
         dataStore.data.map { prefs -> prefs[AVAILABLE_VPN_SUBSCRIPTIONS].orEmpty().mapNotNull { it.decodeOrNull<Subscription>() } }.first()
 
-    suspend fun storeSubscriptions(subscriptions: List<Subscription>) {
+    override suspend fun storeSubscriptions(subscriptions: List<Subscription>) {
         dataStore.edit { prefs ->
             prefs[AVAILABLE_VPN_SUBSCRIPTIONS] =
                 subscriptions.filterNot { it.legacy }.map { json.encodeToString(it) }.toSet()
@@ -48,27 +49,28 @@ internal class SubscriptionPrefs(
                 prefs[AVAILABLE_VPN_SUBSCRIPTIONS_V2].orEmpty().mapNotNull { it.decodeOrNull<SubscriptionPlan>() }
             }.first()
 
-    suspend fun storePlans(plans: List<SubscriptionPlan>) {
+    override suspend fun storePlans(plans: List<SubscriptionPlan>) {
         dataStore.edit { prefs -> prefs[AVAILABLE_VPN_SUBSCRIPTIONS_V2] = plans.map { json.encodeToString(it) }.toSet() }
     }
 
-    suspend fun purchase(): PurchaseData? = dataStore.data.map { it[VPN_PURCHASE_DATA]?.decodeOrNull<PurchaseData>() }.first()
+    override suspend fun purchase(): PurchaseData? = dataStore.data.map { it[VPN_PURCHASE_DATA]?.decodeOrNull<PurchaseData>() }.first()
 
-    suspend fun storePurchase(purchase: PurchaseData) {
+    override suspend fun storePurchase(purchase: PurchaseData) {
         dataStore.edit { it[VPN_PURCHASE_DATA] = json.encodeToString(purchase) }
     }
 
-    suspend fun removePurchase() {
+    override suspend fun removePurchase() {
         dataStore.edit { it.remove(VPN_PURCHASE_DATA) }
     }
 
-    suspend fun dipPurchase(): DipPurchaseData? = dataStore.data.map { it[DIP_PURCHASE_DATA]?.decodeOrNull<DipPurchaseData>() }.first()
+    override suspend fun dipPurchase(): DipPurchaseData? =
+        dataStore.data.map { it[DIP_PURCHASE_DATA]?.decodeOrNull<DipPurchaseData>() }.first()
 
-    suspend fun storeDipPurchase(purchase: DipPurchaseData) {
+    override suspend fun storeDipPurchase(purchase: DipPurchaseData) {
         dataStore.edit { it[DIP_PURCHASE_DATA] = json.encodeToString(purchase) }
     }
 
-    suspend fun removeDipPurchase() {
+    override suspend fun removeDipPurchase() {
         dataStore.edit { it.remove(DIP_PURCHASE_DATA) }
     }
 

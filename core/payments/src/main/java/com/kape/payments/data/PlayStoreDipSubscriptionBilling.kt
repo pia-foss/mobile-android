@@ -22,7 +22,7 @@ import kotlin.coroutines.resume
 @Singleton(binds = [DipSubscriptionBilling::class])
 internal class PlayStoreDipSubscriptionBilling(
     context: Context,
-    private val prefs: SubscriptionPrefs,
+    private val prefs: SubscriptionStore,
 ) : DipSubscriptionBilling {
     private val products = mutableListOf<ProductDetails>()
     private var purchaseResult: CompletableDeferred<Result<DipPurchaseData>>? = null

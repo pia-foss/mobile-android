@@ -393,7 +393,10 @@ jobs:
             adb shell settings put global window_animation_scale 0
             adb shell settings put global transition_animation_scale 0
             adb shell settings put global animator_duration_scale 0
-            PIA_VALID_USERNAME="${{ secrets.PIA_VALID_USERNAME }}" PIA_VALID_PASSWORD="${{ secrets.PIA_VALID_PASSWORD }}" PIA_VALID_DIP_TOKEN="${{ secrets.PIA_VALID_DIP_TOKEN }}" ./gradlew :app:connectedNoinappDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class="$TEST_CLASSES"
+            # Gradle prints nothing until the whole suite ends; stream the runner's per-test log meanwhile,
+            # and keep the full logcat and the final screen in the uploaded report for diagnosing failures.
+            # One line: the action runs each line in its own shell, so the logcats must be stopped on it.
+            adb logcat -c; adb logcat -v time -s TestRunner & LOGCAT_PID=$!; adb logcat -v time > /tmp/logcat.txt & FULL_LOGCAT_PID=$!; PIA_VALID_USERNAME="${{ secrets.PIA_VALID_USERNAME }}" PIA_VALID_PASSWORD="${{ secrets.PIA_VALID_PASSWORD }}" PIA_VALID_DIP_TOKEN="${{ secrets.PIA_VALID_DIP_TOKEN }}" ./gradlew :app:connectedNoinappDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class="$TEST_CLASSES"; STATUS=$?; kill $LOGCAT_PID $FULL_LOGCAT_PID; mkdir -p app/build/reports/androidTests/connected/debug/flavors/noinapp && mv /tmp/logcat.txt app/build/reports/androidTests/connected/debug/flavors/noinapp/ && adb exec-out screencap -p > app/build/reports/androidTests/connected/debug/flavors/noinapp/final-screen.png; exit $STATUS
 
       - name: Upload E2E report
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

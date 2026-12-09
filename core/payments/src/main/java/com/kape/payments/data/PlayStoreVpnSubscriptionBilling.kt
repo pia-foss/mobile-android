@@ -41,7 +41,7 @@ private const val YEARLY_PLAN = "YEARLY"
 
 @Singleton(binds = [VpnSubscriptionBilling::class])
 internal class PlayStoreVpnSubscriptionBilling(
-    private val prefs: SubscriptionPrefs,
+    private val prefs: SubscriptionStore,
     private val subscriptions: SubscriptionsDataSource,
     @Named(Qualifiers.APP_SCOPE) private val appScope: CoroutineScope,
 ) : VpnSubscriptionBilling {

@@ -38,7 +38,7 @@ import org.junit.jupiter.api.Test
 internal class PlayStoreVpnSubscriptionBillingTest {
     private val play = FakePlayBilling()
     private val prefs =
-        mockk<SubscriptionPrefs> {
+        mockk<SubscriptionStore> {
             coJustRun { storeSubscriptions(any()) }
             coJustRun { storePlans(any()) }
             coJustRun { storePurchase(any()) }
