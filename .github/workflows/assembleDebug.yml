@@ -1,3 +1,5 @@
+# On pushes to main only ktlint, unit tests and the AVD warm-up run: they save the Gradle
+# and AVD caches that PRs restore from. The other checks run on PRs only.
 on:
   push:
     branches: [main]
@@ -88,7 +90,7 @@ jobs:
   verifyDependencyMetadata:
     name: Verify dependency verification metadata is up to date
     needs: [detect-dependency-changes]
-    if: needs.detect-dependency-changes.outputs.dependencies-changed == 'true'
+    if: github.event_name == 'pull_request' && needs.detect-dependency-changes.outputs.dependencies-changed == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the code
@@ -307,6 +309,7 @@ jobs:
     needs: [ktlintCheck, detect-dependency-changes, verifyDependencyMetadata, warm-avd-cache]
     if: |
       always() &&
+      github.event_name == 'pull_request' &&
       needs.ktlintCheck.result == 'success' &&
       needs.detect-dependency-changes.result == 'success' &&
       (needs.verifyDependencyMetadata.result == 'success' || needs.verifyDependencyMetadata.result == 'skipped') &&
@@ -359,6 +362,13 @@ jobs:
       # the connected task below then only installs and runs the tests.
       - name: Build E2E APKs
         run: ./gradlew :app:assembleNoinappDebug :app:assembleNoinappDebugAndroidTest
+
+      # The build leaves the Gradle and Kotlin daemons running (up to 4 GB heap each, see
+      # gradle.properties); with the 4 GB emulator they starve the runner, which then dies mid-test.
+      - name: Stop build daemons
+        run: |
+          ./gradlew --stop
+          pkill -f KotlinCompileDaemon || true
 
       # PIA_VALID_* are passed inline to the one command that needs them rather than in this
       # step's env:, so they aren't exposed to the reactivecircus/android-emulator-runner action
