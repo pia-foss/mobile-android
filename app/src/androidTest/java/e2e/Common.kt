@@ -198,6 +198,8 @@ object SideMenu {
 private fun launchApp(): Boolean {
     var loggedIn = false
     uiAutomator {
+        // A system "isn't responding" dialog (e.g. the launcher's, on a cold-booted emulator) hides the app from UiAutomator.
+        device.findObject(By.res("android", "aerr_wait"))?.click()
         device.executeShellCommand("appops set ${BuildConfig.APPLICATION_ID} ACTIVATE_VPN allow")
         startApp(
             BuildConfig.APPLICATION_ID,

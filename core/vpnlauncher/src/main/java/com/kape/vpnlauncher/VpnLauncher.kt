@@ -1,8 +1,7 @@
 package com.kape.vpnlauncher
 
-import android.content.Context
-import android.net.VpnService
 import com.kape.contracts.ConnectionManager
+import com.kape.contracts.PermissionStatus
 import com.kape.contracts.di.Qualifiers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -11,12 +10,12 @@ import org.koin.core.annotation.Singleton
 
 @Singleton
 class VpnLauncher(
-    private val context: Context,
+    private val permissionStatus: PermissionStatus,
     private val connectionManager: ConnectionManager,
     @Named(Qualifiers.APP_SCOPE) private val appScope: CoroutineScope,
 ) {
     fun launchVpn() {
-        if (VpnService.prepare(context) != null) return
+        if (!permissionStatus.isVpnProfileInstalled()) return
         appScope.launch { connectionManager.connectToLastKnownOrOptimalServer() }
     }
 

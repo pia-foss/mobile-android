@@ -122,6 +122,9 @@ jobs:
           disable-animations: true
           disable-spellchecker: true
           script: |
+            # The launcher can ANR while the cold-booted emulator settles; its "isn't responding" dialog
+            # then covers the app for the whole run. With dialogs hidden, Android kills the ANR'd app instead.
+            adb shell settings put global hide_error_dialogs 1
             adb shell settings put global window_animation_scale 0
             adb shell settings put global transition_animation_scale 0
             adb shell settings put global animator_duration_scale 0

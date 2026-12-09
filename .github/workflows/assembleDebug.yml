@@ -78,10 +78,10 @@ jobs:
 
           if echo "$CHANGED_FILES" | grep -E -q '^gradle/libs\.versions\.toml$|^settings\.gradle\.kts$|^configuration/|^gradle/verification-metadata\.xml$|^gradle/wrapper/gradle-wrapper\.properties$'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-          # Module build files only matter when they add a catalog reference (libs.*) - a first-time
-          # use of an existing alias can pull in artifacts that aren't in the metadata yet.
-          elif git diff "$MERGE_BASE" "$HEAD_SHA" -- '*.gradle.kts' | grep -E -v '^\+\+\+' | grep -E -q '^\+.*\blibs\.'; then
-            echo "Build file adds a version catalog reference."
+          # Module build files only matter when they add a catalog reference (libs.*) to a library
+          # that isn't in the metadata yet; one used by other modules is already verified.
+          elif ! git diff "$MERGE_BASE" "$HEAD_SHA" -- '*.gradle.kts' | python3 .github/scripts/catalog_refs_verified.py; then
+            echo "Build file adds a version catalog reference that isn't in the verification metadata."
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -390,6 +390,9 @@ jobs:
           disable-animations: true
           disable-spellchecker: true
           script: |
+            # The launcher can ANR while the cold-booted emulator settles; its "isn't responding" dialog
+            # then covers the app for the whole run. With dialogs hidden, Android kills the ANR'd app instead.
+            adb shell settings put global hide_error_dialogs 1
             adb shell settings put global window_animation_scale 0
             adb shell settings put global transition_animation_scale 0
             adb shell settings put global animator_duration_scale 0
