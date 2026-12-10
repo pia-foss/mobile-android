@@ -4,8 +4,10 @@ import android.content.Context
 import android.telephony.TelephonyManager
 import com.privateinternetaccess.account.AndroidAccountAPI
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.annotation.Singleton
 import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.seconds
 
 val COUNTRY_LIST =
     listOf(
@@ -35,7 +37,9 @@ class CountryDetector(
     private val context: Context,
     private val accountAPI: AndroidAccountAPI,
 ) {
-    suspend fun detectCountry(): String? = getNetworkCountryFromTelephony() ?: getCountry()
+    // Right after an app update (or with the kill switch up) the lookup has no route out and could
+    // hang the Automatic connect, so give up and fall back to the default protocol order.
+    suspend fun detectCountry(): String? = getNetworkCountryFromTelephony() ?: withTimeoutOrNull(LOOKUP_TIMEOUT) { getCountry() }
 
     private suspend fun getCountry(): String? =
         suspendCancellableCoroutine { cont ->
@@ -54,3 +58,5 @@ class CountryDetector(
         return if (!iso.isNullOrEmpty()) iso.uppercase() else null
     }
 }
+
+private val LOOKUP_TIMEOUT = 10.seconds

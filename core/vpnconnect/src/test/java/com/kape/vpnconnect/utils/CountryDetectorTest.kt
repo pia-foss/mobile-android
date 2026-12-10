@@ -55,6 +55,15 @@ class CountryDetectorTest {
             assertNull(detector.detectCountry())
         }
 
+    @Test
+    fun `account api never answers - unknown country`() =
+        runTest {
+            every { telephonyManager.networkCountryIso } returns ""
+            every { accountAPI.locationInfo(any()) } returns Unit
+
+            assertNull(detector.detectCountry())
+        }
+
     private fun answerLocation(locationInfo: LocationInfo?) {
         every { accountAPI.locationInfo(any()) } answers {
             firstArg<(LocationInfo?, List<AccountRequestError>) -> Unit>()(locationInfo, emptyList())
