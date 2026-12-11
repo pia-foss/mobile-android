@@ -80,6 +80,14 @@ jobs:
       SIGNING_PLAYSTORE_KEY_PASSWORD: ${{ secrets.SIGNING_PLAYSTORE_KEY_PASSWORD }}
       SIGNING_PLAYSTORE_KEY_ALIAS: ${{ secrets.SIGNING_PLAYSTORE_KEY_ALIAS }}
 
+  build-playstore-apk:
+    uses: ./.github/workflows/build-playstore-apk.yaml
+    secrets:
+      SIGNING_PLAYSTORE_KEYSTORE: ${{ secrets.SIGNING_PLAYSTORE_KEYSTORE }}
+      SIGNING_PLAYSTORE_STORE_PASSWORD: ${{ secrets.SIGNING_PLAYSTORE_STORE_PASSWORD }}
+      SIGNING_PLAYSTORE_KEY_PASSWORD: ${{ secrets.SIGNING_PLAYSTORE_KEY_PASSWORD }}
+      SIGNING_PLAYSTORE_KEY_ALIAS: ${{ secrets.SIGNING_PLAYSTORE_KEY_ALIAS }}
+
   build-website-version:
     uses: ./.github/workflows/build-website-android.yaml
     secrets:
